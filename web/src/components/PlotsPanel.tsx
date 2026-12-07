@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Plotly from 'plotly.js-dist-min'
-import { AlertTriangle, CheckCircle2, Download, Info } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Download, Info, SlidersHorizontal } from 'lucide-react'
 import type {
   AnalysisResult,
   FactorNormalized,
@@ -54,6 +54,7 @@ interface ChartCardProps {
   layout: Partial<Plotly.Layout>
   height?: number
   className?: string
+  publicationBg?: boolean
 }
 
 function ChartCard({
@@ -66,6 +67,7 @@ function ChartCard({
   layout,
   height = 340,
   className = '',
+  publicationBg = false,
 }: ChartCardProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
 
@@ -172,6 +174,12 @@ function ChartCard({
         requestAnimationFrame(() => requestAnimationFrame(() => r())),
       )
     }
+    if (publicationBg) {
+      await Plotly.relayout(el, {
+        paper_bgcolor: '#ffffff',
+        plot_bgcolor: '#ffffff',
+      } as Partial<Plotly.Layout>)
+    }
     await Plotly.downloadImage(el, {
       format,
       filename,
@@ -227,7 +235,7 @@ function ChartCard({
         data-plotly-title={title}
         data-plotly-filename={filename}
         style={{ height: `${height}px` }}
-        className="relative w-full overflow-hidden"
+        className={`relative w-full overflow-hidden ${publicationBg ? 'rounded-lg bg-white' : ''}`}
       />
     </div>
   )
@@ -280,6 +288,90 @@ function normalQuantiles(n: number): number[] {
   return result
 }
 
+type PlotPaletteId = 'default' | 'okabe-ito' | 'grayscale'
+type PlotFontScale = 'normal' | 'article'
+type PlotBgMode = 'theme' | 'publication'
+
+interface PaletteConfig {
+  series: string[]
+  seriesDashes: Array<'solid' | 'dash' | 'dot' | 'dashdot'>
+  seriesSymbols: Array<'circle' | 'square' | 'diamond' | 'triangle-up'>
+  sigBar: string
+  nonSigBar: string
+  thresholdLine: string
+  interactionLow: string
+  interactionHigh: string
+  residScatter: string
+  residDist: string
+  zeroLine: string
+  surfaceColorscale: string
+}
+
+function getPaletteConfig(palette: PlotPaletteId, useLightBg: boolean): PaletteConfig {
+  if (palette === 'okabe-ito') {
+    return {
+      series: ['#0072B2', '#D55E00', '#009E73', '#CC79A7'],
+      seriesDashes: ['solid', 'solid', 'solid', 'solid'],
+      seriesSymbols: ['circle', 'circle', 'circle', 'circle'],
+      sigBar: '#0072B2',
+      nonSigBar: '#999999',
+      thresholdLine: '#D55E00',
+      interactionLow: '#0072B2',
+      interactionHigh: '#E69F00',
+      residScatter: '#0072B2',
+      residDist: '#009E73',
+      zeroLine: '#D55E00',
+      surfaceColorscale: 'Cividis',
+    }
+  }
+  if (palette === 'grayscale') {
+    if (useLightBg) {
+      return {
+        series: ['#111827', '#4b5563', '#737373', '#9ca3af'],
+        seriesDashes: ['solid', 'dash', 'dot', 'dashdot'],
+        seriesSymbols: ['circle', 'square', 'diamond', 'triangle-up'],
+        sigBar: '#1f2937',
+        nonSigBar: '#cbd5e1',
+        thresholdLine: '#111827',
+        interactionLow: '#111827',
+        interactionHigh: '#6b7280',
+        residScatter: '#1f2937',
+        residDist: '#4b5563',
+        zeroLine: '#111827',
+        surfaceColorscale: 'Greys',
+      }
+    }
+    return {
+      series: ['#f8fafc', '#cbd5e1', '#94a3b8', '#64748b'],
+      seriesDashes: ['solid', 'dash', 'dot', 'dashdot'],
+      seriesSymbols: ['circle', 'square', 'diamond', 'triangle-up'],
+      sigBar: '#e2e8f0',
+      nonSigBar: '#475569',
+      thresholdLine: '#f8fafc',
+      interactionLow: '#f8fafc',
+      interactionHigh: '#94a3b8',
+      residScatter: '#e2e8f0',
+      residDist: '#cbd5e1',
+      zeroLine: '#f8fafc',
+      surfaceColorscale: 'Greys',
+    }
+  }
+  return {
+    series: ['#2563eb', '#10b981', '#f59e0b', '#ec4899'],
+    seriesDashes: ['solid', 'solid', 'solid', 'solid'],
+    seriesSymbols: ['circle', 'circle', 'circle', 'circle'],
+    sigBar: '#2563eb',
+    nonSigBar: useLightBg ? '#94a3b8' : '#64748b',
+    thresholdLine: '#ef4444',
+    interactionLow: '#2563eb',
+    interactionHigh: '#f97316',
+    residScatter: '#2563eb',
+    residDist: '#10b981',
+    zeroLine: '#ef4444',
+    surfaceColorscale: 'Viridis',
+  }
+}
+
 export function PlotsPanel({
   analysis,
   factors,
@@ -292,6 +384,9 @@ export function PlotsPanel({
   const [surfaceGrid, setSurfaceGrid] = useState<SurfaceGridResult | null>(null)
   const [surfaceError, setSurfaceError] = useState<string | null>(null)
   const [residualDistMode, setResidualDistMode] = useState<'qq' | 'hist'>('qq')
+  const [paletteId, setPaletteId] = useState<PlotPaletteId>('default')
+  const [fontScale, setFontScale] = useState<PlotFontScale>('normal')
+  const [bgMode, setBgMode] = useState<PlotBgMode>('theme')
 
   // Garante eixos válidos quando os fatores mudam
   useEffect(() => {
@@ -347,27 +442,50 @@ export function PlotsPanel({
     }
   }, [engineReady, factors, analysis.equations.coded_coefs, xFactor, yFactor, fixedFactors, fixedCoded])
 
+  const useLightPlot = !darkMode || bgMode === 'publication'
+  const isArticleFont = fontScale === 'article'
+  const baseFontSize = isArticleFont ? 16 : 12
+  const axisTitleSize = isArticleFont ? 18 : 13
+  const tickFontSize = isArticleFont ? 14 : 11
+  const legendFontSize = isArticleFont ? 14 : 12
+  const chartHeight2d = isArticleFont ? 380 : 340
+  const chartHeight3d = isArticleFont ? 430 : 400
+  const publicationBg = bgMode === 'publication'
+
+  const palette = useMemo(
+    () => getPaletteConfig(paletteId, useLightPlot),
+    [paletteId, useLightPlot],
+  )
+
   const themeLayout = useMemo<Partial<Plotly.Layout>>(() => {
-    const textColor = darkMode ? '#e2e8f0' : '#1e293b'
-    const gridColor = darkMode ? '#334155' : '#e2e8f0'
+    const textColor = useLightPlot ? '#0f172a' : '#e2e8f0'
+    const gridColor = useLightPlot ? '#cbd5e1' : '#334155'
+    const zeroColor = useLightPlot ? '#94a3b8' : '#334155'
     return {
-      paper_bgcolor: 'rgba(0,0,0,0)',
-      plot_bgcolor: 'rgba(0,0,0,0)',
+      paper_bgcolor: publicationBg ? '#ffffff' : 'rgba(0,0,0,0)',
+      plot_bgcolor: publicationBg ? '#ffffff' : 'rgba(0,0,0,0)',
       font: {
         color: textColor,
         family: 'Inter, system-ui, sans-serif',
-        size: 12,
+        size: baseFontSize,
       },
       xaxis: {
         gridcolor: gridColor,
-        zerolinecolor: gridColor,
+        zerolinecolor: zeroColor,
+        tickfont: { size: tickFontSize },
+        title: { font: { size: axisTitleSize } },
       },
       yaxis: {
         gridcolor: gridColor,
-        zerolinecolor: gridColor,
+        zerolinecolor: zeroColor,
+        tickfont: { size: tickFontSize },
+        title: { font: { size: axisTitleSize } },
+      },
+      legend: {
+        font: { size: legendFontSize },
       },
     }
-  }, [darkMode])
+  }, [useLightPlot, publicationBg, baseFontSize, tickFontSize, axisTitleSize, legendFontSize])
 
   // 1. Pareto
   const paretoData = useMemo<Plotly.Data[]>(() => {
@@ -380,13 +498,13 @@ export function PlotsPanel({
         y: items.map((i) => i.term.replace('^2', '²')),
         marker: {
           color: items.map((i) =>
-            i.significant ? '#2563eb' : darkMode ? '#64748b' : '#94a3b8',
+            i.significant ? palette.sigBar : palette.nonSigBar,
           ),
         },
         hovertemplate: '<b>%{y}</b><br>Valor: %{x:.3f}<extra></extra>',
       },
     ]
-  }, [analysis.pareto.items, darkMode])
+  }, [analysis.pareto.items, palette])
 
   const paretoLayout = useMemo<Partial<Plotly.Layout>>(() => {
     const threshold = analysis.pareto.threshold
@@ -399,14 +517,14 @@ export function PlotsPanel({
               x1: threshold,
               y0: -0.5,
               y1: Math.max(analysis.pareto.items.length - 0.5, 0.5),
-              line: { color: '#ef4444', width: 2, dash: 'dash' },
+              line: { color: palette.thresholdLine, width: 2, dash: 'dash' },
             },
           ]
         : []
 
     return {
       ...themeLayout,
-      margin: { t: 20, r: 24, b: 56, l: 76 },
+      margin: { t: 20, r: 24, b: isArticleFont ? 68 : 56, l: 76 },
       xaxis: {
         ...themeLayout.xaxis,
         type: 'linear',
@@ -419,6 +537,7 @@ export function PlotsPanel({
               ? '|Efeito| / PSE (Lenth)'
               : '|t| padronizado',
           standoff: 12,
+          font: { size: axisTitleSize },
         },
       },
       yaxis: {
@@ -428,12 +547,11 @@ export function PlotsPanel({
       },
       shapes,
     }
-  }, [themeLayout, analysis.pareto])
+  }, [themeLayout, analysis.pareto, palette.thresholdLine, isArticleFont, axisTitleSize])
 
   // 2. Efeitos principais
   const mainEffectsData = useMemo<Plotly.Data[]>(() => {
     const traces: Plotly.Data[] = []
-    const palette = ['#2563eb', '#10b981', '#f59e0b', '#ec4899']
     factors.forEach((f, idx) => {
       const me = analysis.plots_data.main_effects[f.code]
       if (!me || me.low_mean === null || me.high_mean === null) return
@@ -443,12 +561,19 @@ export function PlotsPanel({
         name: `${f.code} (${f.name})`,
         x: [`${f.code} (-1)`, `${f.code} (+1)`],
         y: [me.low_mean, me.high_mean],
-        line: { color: palette[idx % palette.length], width: 2.5 },
-        marker: { size: 8 },
+        line: {
+          color: palette.series[idx % palette.series.length],
+          width: 2.5,
+          dash: palette.seriesDashes[idx % palette.seriesDashes.length],
+        },
+        marker: {
+          size: 8,
+          symbol: palette.seriesSymbols[idx % palette.seriesSymbols.length],
+        },
       })
     })
     return traces
-  }, [factors, analysis.plots_data.main_effects])
+  }, [factors, analysis.plots_data.main_effects, palette])
 
   // 3. Interações 2 a 2
   const interactionPairs = useMemo(() => {
@@ -475,7 +600,7 @@ export function PlotsPanel({
         name: `${f2} = -1`,
         x: [`${f1} = -1`, `${f1} = +1`],
         y: [vals['-1,-1'] ?? null, vals['+1,-1'] ?? vals['1,-1'] ?? null],
-        line: { color: '#2563eb', width: 2.5 },
+        line: { color: palette.interactionLow, width: 2.5 },
         marker: { size: 8 },
       },
       {
@@ -484,11 +609,11 @@ export function PlotsPanel({
         name: `${f2} = +1`,
         x: [`${f1} = -1`, `${f1} = +1`],
         y: [vals['-1,+1'] ?? vals['-1,1'] ?? null, vals['+1,+1'] ?? vals['1,1'] ?? null],
-        line: { color: '#f97316', width: 2.5, dash: 'dot' },
+        line: { color: palette.interactionHigh, width: 2.5, dash: 'dot' },
         marker: { size: 8, symbol: 'square' },
       },
     ]
-  }, [selectedPair, interactionPairs, analysis.plots_data.interactions])
+  }, [selectedPair, interactionPairs, analysis.plots_data.interactions, palette])
 
   // 4. Resíduos vs. Ajustados
   const residVsFittedData = useMemo<Plotly.Data[]>(() => {
@@ -499,11 +624,11 @@ export function PlotsPanel({
         x: analysis.residuals.fitted.map((v) => Number(v.toFixed(6))),
         y: analysis.residuals.raw,
         text: analysis.residuals.run_orders.map((r) => `Ensaio ${r}`),
-        marker: { color: '#2563eb', size: 8 },
+        marker: { color: palette.residScatter, size: 8 },
         hovertemplate: '%{text}<br>Ajustado: %{x:.3f}<br>Resíduo: %{y:.3f}<extra></extra>',
       },
     ]
-  }, [analysis.residuals])
+  }, [analysis.residuals, palette.residScatter])
 
   // 5. QQ-Plot ou Histograma de Resíduos
   const residDistData = useMemo<Plotly.Data[]>(() => {
@@ -513,7 +638,7 @@ export function PlotsPanel({
         {
           type: 'histogram',
           x: cleanRaw,
-          marker: { color: '#10b981' },
+          marker: { color: palette.residDist },
           nbinsx: Math.max(5, Math.min(12, Math.ceil(Math.sqrt(cleanRaw.length) * 1.5))),
         },
       ]
@@ -527,11 +652,11 @@ export function PlotsPanel({
         name: 'Resíduos',
         x: quantiles,
         y: sorted,
-        marker: { color: '#10b981', size: 8 },
+        marker: { color: palette.residDist, size: 8 },
         hovertemplate: 'Quantil: %{x:.2f}<br>Resíduo: %{y:.3f}<extra></extra>',
       },
     ]
-  }, [analysis.residuals.raw, residualDistMode])
+  }, [analysis.residuals.raw, residualDistMode, palette.residDist])
 
   // 6. Contorno 2D e Superfície 3D (com validação de dimensões e finitude)
   const validSurface = useMemo(() => {
@@ -560,14 +685,14 @@ export function PlotsPanel({
         x: validSurface.xReal,
         y: validSurface.yReal,
         z: validSurface.zMat,
-        colorscale: 'Viridis',
+        colorscale: palette.surfaceColorscale,
         contours: {
           coloring: 'heatmap',
           showlabels: true,
         },
       },
     ]
-  }, [validSurface])
+  }, [validSurface, palette.surfaceColorscale])
 
   const surface3dData = useMemo<Plotly.Data[]>(() => {
     if (!validSurface) return []
@@ -577,10 +702,10 @@ export function PlotsPanel({
         x: validSurface.xReal,
         y: validSurface.yReal,
         z: validSurface.zMat,
-        colorscale: 'Viridis',
+        colorscale: palette.surfaceColorscale,
       },
     ]
-  }, [validSurface])
+  }, [validSurface, palette.surfaceColorscale])
 
   const normality = analysis.residuals.normality
   const lof = analysis.lack_of_fit
@@ -589,15 +714,99 @@ export function PlotsPanel({
 
   return (
     <div className="space-y-4">
+      {/* Barra de controles: Modo Pronto para Periódico */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-2.5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
+          <SlidersHorizontal className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+          <span>Modo Periódico</span>
+          <span className="hidden font-normal text-slate-500 sm:inline dark:text-slate-400">
+            (aplicado na visualização e exportação PNG/SVG)
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+            <span>Paleta:</span>
+            <select
+              value={paletteId}
+              onChange={(e) => setPaletteId(e.target.value as PlotPaletteId)}
+              className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            >
+              <option value="default">Padrão</option>
+              <option value="okabe-ito">Okabe-Ito (daltônicos)</option>
+              <option value="grayscale">Escala de cinza (P&amp;B)</option>
+            </select>
+          </label>
+
+          <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+            <span>Fonte:</span>
+            <div className="inline-flex rounded-md border border-slate-200 p-0.5 dark:border-slate-700">
+              <button
+                type="button"
+                onClick={() => setFontScale('normal')}
+                className={`rounded px-2 py-0.5 text-xs font-medium transition ${
+                  fontScale === 'normal'
+                    ? 'bg-blue-600 text-white'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                Normal
+              </button>
+              <button
+                type="button"
+                onClick={() => setFontScale('article')}
+                className={`rounded px-2 py-0.5 text-xs font-medium transition ${
+                  fontScale === 'article'
+                    ? 'bg-blue-600 text-white'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                Artigo (maior)
+              </button>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+            <span>Fundo:</span>
+            <div className="inline-flex rounded-md border border-slate-200 p-0.5 dark:border-slate-700">
+              <button
+                type="button"
+                onClick={() => setBgMode('theme')}
+                className={`rounded px-2 py-0.5 text-xs font-medium transition ${
+                  bgMode === 'theme'
+                    ? 'bg-blue-600 text-white'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                Tema do app
+              </button>
+              <button
+                type="button"
+                onClick={() => setBgMode('publication')}
+                className={`rounded px-2 py-0.5 text-xs font-medium transition ${
+                  bgMode === 'publication'
+                    ? 'bg-blue-600 text-white'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                Claro (publicação)
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <ChartCard
           title="Gráfico de Pareto dos Efeitos"
           subtitle={
             analysis.pareto.threshold !== null
-              ? `Linha vermelha: limiar = ${formatPtBr(analysis.pareto.threshold, 3)}`
+              ? `Limiar = ${formatPtBr(analysis.pareto.threshold, 3)}`
               : 'Sem limiar definido (modelo saturado sem PSE)'
           }
           filename={`pareto-${analysis.response_name}`}
+          height={chartHeight2d}
+          publicationBg={publicationBg}
           data={paretoData}
           layout={paretoLayout}
         />
@@ -606,10 +815,12 @@ export function PlotsPanel({
           title="Efeitos Principais"
           subtitle="Média da resposta nos níveis baixo (-1) e alto (+1)"
           filename={`efeitos-principais-${analysis.response_name}`}
+          height={chartHeight2d}
+          publicationBg={publicationBg}
           data={mainEffectsData}
           layout={{
             ...themeLayout,
-            margin: { l: 64, r: 24, t: 20, b: 74 },
+            margin: { l: 68, r: 24, t: 20, b: isArticleFont ? 86 : 74 },
             xaxis: {
               ...themeLayout.xaxis,
               type: 'category',
@@ -622,9 +833,13 @@ export function PlotsPanel({
               nticks: 6,
               tickangle: 0,
               automargin: true,
-              title: { text: analysis.response_name, standoff: 12 },
+              title: {
+                text: analysis.response_name,
+                standoff: 12,
+                font: { size: axisTitleSize },
+              },
             },
-            legend: { orientation: 'h', y: -0.26 },
+            legend: { orientation: 'h', y: -0.26, font: { size: legendFontSize } },
           }}
         />
 
@@ -633,6 +848,8 @@ export function PlotsPanel({
             title="Interações 2 a 2"
             subtitle="Perfis de interação entre pares de fatores"
             filename={`interacao-${selectedPair}-${analysis.response_name}`}
+            height={chartHeight2d}
+            publicationBg={publicationBg}
             controls={
               <div className="flex items-center gap-2">
                 <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
@@ -654,7 +871,7 @@ export function PlotsPanel({
             data={interactionData}
             layout={{
               ...themeLayout,
-              margin: { l: 64, r: 24, t: 20, b: 68 },
+              margin: { l: 68, r: 24, t: 20, b: isArticleFont ? 82 : 68 },
               xaxis: {
                 ...themeLayout.xaxis,
                 type: 'category',
@@ -667,9 +884,13 @@ export function PlotsPanel({
                 nticks: 6,
                 tickangle: 0,
                 automargin: true,
-                title: { text: analysis.response_name, standoff: 12 },
+                title: {
+                  text: analysis.response_name,
+                  standoff: 12,
+                  font: { size: axisTitleSize },
+                },
               },
-              legend: { orientation: 'h', y: -0.24 },
+              legend: { orientation: 'h', y: -0.24, font: { size: legendFontSize } },
             }}
           />
         )}
@@ -678,14 +899,20 @@ export function PlotsPanel({
           title="Resíduos vs. Valores Ajustados"
           subtitle="Verificação de homocedasticidade e aleatoriedade"
           filename={`residuos-ajustados-${analysis.response_name}`}
+          height={chartHeight2d}
+          publicationBg={publicationBg}
           data={residVsFittedData}
           layout={{
             ...themeLayout,
-            margin: { l: 60, r: 24, t: 20, b: 56 },
+            margin: { l: 64, r: 24, t: 20, b: isArticleFont ? 68 : 56 },
             xaxis: {
               ...themeLayout.xaxis,
               type: 'linear',
-              title: { text: 'Valor ajustado', standoff: 12 },
+              title: {
+                text: 'Valor ajustado',
+                standoff: 12,
+                font: { size: axisTitleSize },
+              },
               tickformat: '.2f',
               nticks: 6,
               tickangle: 0,
@@ -694,7 +921,11 @@ export function PlotsPanel({
             yaxis: {
               ...themeLayout.yaxis,
               type: 'linear',
-              title: { text: 'Resíduo', standoff: 12 },
+              title: {
+                text: 'Resíduo',
+                standoff: 12,
+                font: { size: axisTitleSize },
+              },
               tickformat: '.2f',
               nticks: 6,
               tickangle: 0,
@@ -708,7 +939,7 @@ export function PlotsPanel({
                 x1: 1,
                 y0: 0,
                 y1: 0,
-                line: { color: '#ef4444', width: 1.5, dash: 'dot' },
+                line: { color: palette.zeroLine, width: 1.5, dash: 'dot' },
               },
             ],
           }}
@@ -722,6 +953,8 @@ export function PlotsPanel({
               : 'Histograma de frequência dos resíduos'
           }
           filename={`normalidade-residuos-${analysis.response_name}`}
+          height={chartHeight2d}
+          publicationBg={publicationBg}
           className={interactionPairs.length > 0 ? 'lg:col-span-2' : ''}
           badge={
             normality ? (
@@ -778,6 +1011,7 @@ export function PlotsPanel({
                 text:
                   residualDistMode === 'qq' ? 'Quantis teóricos normais' : 'Resíduo',
                 standoff: 14,
+                font: { size: axisTitleSize },
               },
             },
             yaxis: {
@@ -790,6 +1024,7 @@ export function PlotsPanel({
               title: {
                 text: residualDistMode === 'qq' ? 'Resíduos ordenados' : 'Frequência',
                 standoff: 12,
+                font: { size: axisTitleSize },
               },
             },
           }}
@@ -980,11 +1215,12 @@ export function PlotsPanel({
               <ChartCard
                 title="Curvas de Nível (2D)"
                 filename={`contorno-${xFactor}-${yFactor}-${analysis.response_name}`}
-                height={400}
+                height={chartHeight3d}
+                publicationBg={publicationBg}
                 data={contourData}
                 layout={{
                   ...themeLayout,
-                  margin: { l: 64, r: 24, t: 20, b: 56 },
+                  margin: { l: 68, r: 24, t: 20, b: isArticleFont ? 68 : 56 },
                   xaxis: {
                     ...themeLayout.xaxis,
                     type: 'linear',
@@ -994,6 +1230,7 @@ export function PlotsPanel({
                     title: {
                       text: `${surfaceGrid.x_factor.name} (${surfaceGrid.x_factor.unit || surfaceGrid.x_factor.code})`,
                       standoff: 12,
+                      font: { size: axisTitleSize },
                     },
                   },
                   yaxis: {
@@ -1005,6 +1242,7 @@ export function PlotsPanel({
                     title: {
                       text: `${surfaceGrid.y_factor.name} (${surfaceGrid.y_factor.unit || surfaceGrid.y_factor.code})`,
                       standoff: 12,
+                      font: { size: axisTitleSize },
                     },
                   },
                 }}
@@ -1013,7 +1251,8 @@ export function PlotsPanel({
               <ChartCard
                 title="Superfície de Resposta (3D)"
                 filename={`superficie-3d-${xFactor}-${yFactor}-${analysis.response_name}`}
-                height={400}
+                height={chartHeight3d}
+                publicationBg={publicationBg}
                 data={surface3dData}
                 layout={{
                   ...themeLayout,
@@ -1021,30 +1260,39 @@ export function PlotsPanel({
                   margin: { l: 10, r: 10, t: 10, b: 20 },
                   scene: {
                     uirevision: 'keep-3d-camera',
+                    bgcolor: publicationBg ? '#ffffff' : 'rgba(0,0,0,0)',
                     camera: {
                       eye: { x: 1.65, y: 1.65, z: 1.25 },
                     },
                     xaxis: {
                       nticks: 5,
                       tickformat: '.1f',
-                      gridcolor: darkMode ? '#334155' : '#e2e8f0',
+                      gridcolor: useLightPlot ? '#cbd5e1' : '#334155',
+                      tickfont: { size: tickFontSize },
                       title: {
                         text: `${surfaceGrid.x_factor.code}${surfaceGrid.x_factor.unit ? ` (${surfaceGrid.x_factor.unit})` : ''}`,
+                        font: { size: axisTitleSize },
                       },
                     },
                     yaxis: {
                       nticks: 5,
                       tickformat: '.1f',
-                      gridcolor: darkMode ? '#334155' : '#e2e8f0',
+                      gridcolor: useLightPlot ? '#cbd5e1' : '#334155',
+                      tickfont: { size: tickFontSize },
                       title: {
                         text: `${surfaceGrid.y_factor.code}${surfaceGrid.y_factor.unit ? ` (${surfaceGrid.y_factor.unit})` : ''}`,
+                        font: { size: axisTitleSize },
                       },
                     },
                     zaxis: {
                       nticks: 5,
                       tickformat: '.1f',
-                      gridcolor: darkMode ? '#334155' : '#e2e8f0',
-                      title: { text: analysis.response_name },
+                      gridcolor: useLightPlot ? '#cbd5e1' : '#334155',
+                      tickfont: { size: tickFontSize },
+                      title: {
+                        text: analysis.response_name,
+                        font: { size: axisTitleSize },
+                      },
                     },
                   },
                 }}

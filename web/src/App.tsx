@@ -8,12 +8,14 @@ import {
   FileDown,
   FileSpreadsheet,
   FlaskConical,
+  FolderOpen,
   Loader2,
   Moon,
   Play,
   Plus,
   Printer,
   RotateCcw,
+  Save,
   Sparkles,
   Sun,
   Table2,
@@ -40,10 +42,11 @@ import type {
 import { formatPValue, formatPtBr, parseLocaleNumber } from './utils/format'
 import {
   exportMatrixCsv,
+  exportMatrixXlsx,
   exportProjectJson,
-  exportProjectXlsx,
   importProjectJson,
-  importResponsesCsv,
+  importResponsesFile,
+  type MultiRespDraft,
   type ProjectSnapshot,
 } from './utils/io'
 import {
@@ -241,26 +244,40 @@ export function App() {
   const [toastMsg, setToastMsg] = useState<string | null>(null)
 
   // Otimização
-  const [optMode, setOptMode] = useState<'single' | 'multi'>('single')
-  const [optGoal, setOptGoal] = useState<'maximize' | 'minimize' | 'target'>('maximize')
-  const [optTargetStr, setOptTargetStr] = useState<string>('')
+  const [optMode, setOptMode] = useState<'single' | 'multi'>(
+    saved?.optimization?.optMode ?? 'single',
+  )
+  const [optGoal, setOptGoal] = useState<'maximize' | 'minimize' | 'target'>(
+    saved?.optimization?.optGoal ?? 'maximize',
+  )
+  const [optTargetStr, setOptTargetStr] = useState<string>(
+    saved?.optimization?.optTargetStr ?? '',
+  )
   const [isOptimizing, setIsOptimizing] = useState<boolean>(false)
   const [optResult, setOptResult] = useState<OptimizationResult | null>(null)
   const [optError, setOptError] = useState<string | null>(null)
 
   // Multi-resposta (Desejabilidade)
-  interface MultiRespDraft {
-    included: boolean
-    goal: 'maximize' | 'minimize' | 'target'
-    lower: string
-    upper: string
-    target: string
-    importance: number
-  }
-  const [multiSpecs, setMultiSpecs] = useState<Record<string, MultiRespDraft>>({})
+  const [multiSpecs, setMultiSpecs] = useState<Record<string, MultiRespDraft>>(
+    saved?.optimization?.multiSpecs ?? {},
+  )
   const [multiOptResult, setMultiOptResult] = useState<MultiOptimizationResult | null>(null)
   const [isMultiOptimizing, setIsMultiOptimizing] = useState<boolean>(false)
   const [multiOptError, setMultiOptError] = useState<string | null>(null)
+
+  const [projectIoError, setProjectIoError] = useState<string | null>(null)
+  const [matrixImportFeedback, setMatrixImportFeedback] = useState<{
+    type: 'success' | 'warning' | 'error'
+    title: string
+    details: string[]
+  } | null>(null)
+  const pendingProjectAnalysisRef = useRef<{
+    design: FactorialDesign
+    responseId: string
+    responseName: string
+    terms: string[]
+    alpha: number
+  } | null>(null)
 
   // Validação por Ensaio de Confirmação
   const [confirmResponseId, setConfirmResponseId] = useState<string>('')
@@ -315,9 +332,8 @@ export function App() {
     }
   }, [])
 
-  // Auto-save em localStorage
-  useEffect(() => {
-    const snapshot: ProjectSnapshot = {
+  const buildProjectSnapshot = useCallback(
+    (): ProjectSnapshot => ({
       version: 1,
       projectName,
       designType,
@@ -332,27 +348,75 @@ export function App() {
       activeResponseId,
       alpha,
       selectedTermsByResponse,
-    }
+      optimization: {
+        optMode,
+        optGoal,
+        optTargetStr,
+        multiSpecs,
+      },
+    }),
+    [
+      projectName,
+      designType,
+      ccdAlphaType,
+      factors,
+      responses,
+      replicates,
+      centerPoints,
+      randomize,
+      seed,
+      design,
+      activeResponseId,
+      alpha,
+      selectedTermsByResponse,
+      optMode,
+      optGoal,
+      optTargetStr,
+      multiSpecs,
+    ],
+  )
+
+  // Auto-save em localStorage
+  useEffect(() => {
+    const snapshot = buildProjectSnapshot()
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot))
     } catch {
       // ignora quota excedida
     }
-  }, [
-    projectName,
-    designType,
-    ccdAlphaType,
-    factors,
-    responses,
-    replicates,
-    centerPoints,
-    randomize,
-    seed,
-    design,
-    activeResponseId,
-    alpha,
-    selectedTermsByResponse,
-  ])
+  }, [buildProjectSnapshot])
+
+  useEffect(() => {
+    if (!engineReady || !pendingProjectAnalysisRef.current) return
+    const pending = pendingProjectAnalysisRef.current
+    pendingProjectAnalysisRef.current = null
+
+    const runsForEngine: DesignRun[] = pending.design.runs.map((r) => ({
+      ...r,
+      y: r.responses?.[pending.responseId] ?? null,
+    }))
+    doeClient
+      .analyze({
+        factors: pending.design.factors,
+        runs: runsForEngine,
+        response_name: pending.responseName,
+        included_terms: pending.terms,
+        alpha: pending.alpha,
+        include_curvature: true,
+      })
+      .then((result) => {
+        setAnalysesByResponse((prev) => ({
+          ...prev,
+          [pending.responseId]: result,
+        }))
+        setAnalysisError(null)
+      })
+      .catch((err) => {
+        setAnalysisError(
+          err instanceof Error ? err.message : 'Erro ao executar análise.',
+        )
+      })
+  }, [engineReady])
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg)
@@ -1048,23 +1112,36 @@ export function App() {
     setResponses((prev) => prev.filter((r) => r.id !== id))
   }
 
-  // Importações
-  const handleCsvFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Importações e salvar/abrir projeto
+  const handleSaveProject = () => {
+    setProjectIoError(null)
+    exportProjectJson(buildProjectSnapshot())
+    showToast('Projeto salvo (.planmat.json).')
+  }
+
+  const handleResponsesFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file || !design) return
     try {
-      const { updatedRuns, matchedRows } = await importResponsesCsv(
-        file,
-        design,
-        responses,
-      )
-      setDesign({ ...design, runs: updatedRuns })
+      const res = await importResponsesFile(file, design, responses)
+      setDesign({ ...design, runs: res.updatedRuns })
       setDraftInputs({})
       setAnalysesByResponse({})
-      showToast(`CSV importado: ${matchedRows} ensaio(s) atualizado(s).`)
+      setMatrixImportFeedback({
+        type: res.warnings.length > 0 ? 'warning' : 'success',
+        title: `${res.matchedRows} ensaio(s) importado(s) com sucesso (${res.matchedResponses.length} resposta(s)).`,
+        details: res.warnings,
+      })
+      showToast(`${res.matchedRows} ensaio(s) importado(s).`)
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Erro ao importar CSV.')
+      const msg = err instanceof Error ? err.message : 'Erro ao importar arquivo de respostas.'
+      setMatrixImportFeedback({
+        type: 'error',
+        title: 'Falha ao importar respostas',
+        details: [msg],
+      })
+      showToast(msg)
     }
   }
 
@@ -1072,6 +1149,7 @@ export function App() {
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file) return
+    setProjectIoError(null)
     try {
       const snap = await importProjectJson(file)
       setProjectName(snap.projectName)
@@ -1087,11 +1165,91 @@ export function App() {
       setActiveResponseId(snap.activeResponseId)
       setAlpha(snap.alpha)
       setSelectedTermsByResponse(snap.selectedTermsByResponse)
+      setOptMode(snap.optimization?.optMode ?? 'single')
+      setOptGoal(snap.optimization?.optGoal ?? 'maximize')
+      setOptTargetStr(snap.optimization?.optTargetStr ?? '')
+      setMultiSpecs(snap.optimization?.multiSpecs ?? {})
       setAnalysesByResponse({})
+      setOptResult(null)
+      setMultiOptResult(null)
+      setConfirmResult(null)
       setDraftInputs({})
-      showToast('Projeto JSON importado com sucesso.')
+      setMatrixImportFeedback(null)
+      setAnalysisError(null)
+
+      const restoredResp =
+        snap.responses.find((r) => r.id === snap.activeResponseId) ||
+        snap.responses[0]
+      const filledCount =
+        snap.design && restoredResp
+          ? snap.design.runs.filter((r) => {
+              const v = r.responses?.[restoredResp.id]
+              return v !== null && v !== undefined && !Number.isNaN(v)
+            }).length
+          : 0
+
+      if (snap.design && restoredResp && filledCount >= 3) {
+        const isRsm =
+          snap.design.design_type === 'ccd' ||
+          snap.design.design_type === 'box_behnken'
+        const allTerms = buildAllModelTerms(snap.design.factors, isRsm)
+        const savedTerms = snap.selectedTermsByResponse[restoredResp.id]
+        const termsForRun =
+          savedTerms && savedTerms.length > 0
+            ? savedTerms.filter((t) => allTerms.includes(t))
+            : allTerms
+        const effectiveTerms = termsForRun.length > 0 ? termsForRun : allTerms
+
+        setActiveTab('analise')
+        if (engineReady) {
+          const runsForEngine: DesignRun[] = snap.design.runs.map((r) => ({
+            ...r,
+            y: r.responses?.[restoredResp.id] ?? null,
+          }))
+          setIsAnalyzing(true)
+          doeClient
+            .analyze({
+              factors: snap.design.factors,
+              runs: runsForEngine,
+              response_name: restoredResp.name,
+              included_terms: effectiveTerms,
+              alpha: snap.alpha,
+              include_curvature: true,
+            })
+            .then((result) => {
+              setAnalysesByResponse({ [restoredResp.id]: result })
+            })
+            .catch((err) => {
+              setAnalysisError(
+                err instanceof Error ? err.message : 'Erro ao executar análise.',
+              )
+            })
+            .finally(() => {
+              setIsAnalyzing(false)
+            })
+          showToast('Projeto aberto e análise atualizada.')
+        } else {
+          pendingProjectAnalysisRef.current = {
+            design: snap.design,
+            responseId: restoredResp.id,
+            responseName: restoredResp.name,
+            terms: effectiveTerms,
+            alpha: snap.alpha,
+          }
+          showToast('Projeto aberto. Análise será executada ao carregar o motor.')
+        }
+      } else if (snap.design) {
+        setActiveTab('matriz')
+        showToast('Projeto aberto com sucesso.')
+      } else {
+        setActiveTab('cadastro')
+        showToast('Projeto aberto com sucesso.')
+      }
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Erro ao importar JSON.')
+      const msg =
+        err instanceof Error ? err.message : 'Erro ao abrir arquivo de projeto.'
+      setProjectIoError(msg)
+      showToast(msg)
     }
   }
 
@@ -1150,7 +1308,7 @@ export function App() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {/* Status Pyodide */}
             <div
               className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${
@@ -1170,6 +1328,29 @@ export function App() {
               )}
               <span>{engineError || engineStatus}</span>
             </div>
+
+            <button
+              type="button"
+              onClick={handleSaveProject}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              title="Salvar projeto completo (.planmat.json)"
+            >
+              <Save className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+              Salvar projeto
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setProjectIoError(null)
+                jsonInputRef.current?.click()
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              title="Abrir projeto salvo (.planmat.json)"
+            >
+              <FolderOpen className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+              Abrir projeto
+            </button>
 
             <button
               type="button"
@@ -1229,8 +1410,36 @@ export function App() {
         </div>
       )}
 
+      {/* Input global para abrir projeto (.planmat.json / .json) */}
+      <input
+        ref={jsonInputRef}
+        type="file"
+        accept=".json,.planmat.json"
+        className="hidden"
+        onChange={handleJsonFileChange}
+      />
+
       {/* Conteúdo Principal */}
       <main className="no-print mx-auto max-w-7xl px-4 py-6">
+        {projectIoError && (
+          <div className="mb-4 flex items-start justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
+            <div className="flex items-start gap-2">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <div>
+                <div className="font-semibold">Não foi possível abrir o projeto</div>
+                <div className="text-xs">{projectIoError}</div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setProjectIoError(null)}
+              className="rounded-md p-1 text-red-600 hover:bg-red-100 dark:text-red-300 dark:hover:bg-red-900/40"
+              aria-label="Fechar aviso"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
         {/* ABA 1: CADASTRO */}
         {activeTab === 'cadastro' && (
           <div className="space-y-6">
@@ -1386,20 +1595,16 @@ export function App() {
                   ))}
                 </div>
                 <div className="mt-4 border-t border-slate-200 pt-3 dark:border-slate-800">
-                  <input
-                    ref={jsonInputRef}
-                    type="file"
-                    accept=".json"
-                    className="hidden"
-                    onChange={handleJsonFileChange}
-                  />
                   <button
                     type="button"
-                    onClick={() => jsonInputRef.current?.click()}
+                    onClick={() => {
+                      setProjectIoError(null)
+                      jsonInputRef.current?.click()
+                    }}
                     className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                   >
-                    <Upload className="h-3.5 w-3.5" />
-                    Importar projeto (.json)
+                    <FolderOpen className="h-3.5 w-3.5" />
+                    Abrir projeto (.planmat.json)
                   </button>
                 </div>
               </div>
@@ -1627,9 +1832,9 @@ export function App() {
                 <input
                   ref={csvInputRef}
                   type="file"
-                  accept=".csv"
+                  accept=".xlsx,.xls,.csv"
                   className="hidden"
-                  onChange={handleCsvFileChange}
+                  onChange={handleResponsesFileChange}
                 />
                 <button
                   type="button"
@@ -1637,7 +1842,15 @@ export function App() {
                   className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                 >
                   <Upload className="h-3.5 w-3.5" />
-                  Importar CSV
+                  Importar respostas (.xlsx / .csv)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exportMatrixXlsx(projectName, design, responses)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5" />
+                  Exportar matriz (.xlsx)
                 </button>
                 <button
                   type="button"
@@ -1645,47 +1858,7 @@ export function App() {
                   className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                 >
                   <Download className="h-3.5 w-3.5" />
-                  CSV
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    exportProjectXlsx(
-                      projectName,
-                      design,
-                      responses,
-                      analysesByResponse,
-                    )
-                  }
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-                >
-                  <FileSpreadsheet className="h-3.5 w-3.5" />
-                  XLSX
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    exportProjectJson({
-                      version: 1,
-                      projectName,
-                      designType,
-                      ccdAlphaType,
-                      factors,
-                      responses,
-                      replicates,
-                      centerPoints,
-                      randomize,
-                      seed: seed.trim() === '' ? null : Number(seed),
-                      design,
-                      activeResponseId,
-                      alpha,
-                      selectedTermsByResponse,
-                    })
-                  }
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  JSON
+                  Exportar CSV
                 </button>
                 <button
                   type="button"
@@ -1697,6 +1870,37 @@ export function App() {
                 </button>
               </div>
             </div>
+
+            {matrixImportFeedback && (
+              <div
+                className={`flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-xs ${
+                  matrixImportFeedback.type === 'error'
+                    ? 'border-red-200 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200'
+                    : matrixImportFeedback.type === 'warning'
+                      ? 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200'
+                      : 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-200'
+                }`}
+              >
+                <div className="space-y-1">
+                  <div className="font-semibold">{matrixImportFeedback.title}</div>
+                  {matrixImportFeedback.details.length > 0 && (
+                    <ul className="list-disc space-y-0.5 pl-4">
+                      {matrixImportFeedback.details.map((d, i) => (
+                        <li key={i}>{d}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMatrixImportFeedback(null)}
+                  className="rounded-md p-1 opacity-70 hover:opacity-100"
+                  aria-label="Fechar feedback"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
 
             <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900">
               <table className="w-full border-collapse text-left text-sm">
