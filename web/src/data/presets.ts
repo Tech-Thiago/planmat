@@ -130,3 +130,38 @@ export const DOE_PRESETS: DoePreset[] = [
     },
   },
 ]
+
+export const MONTGOMERY_CCD_BENCHMARK: DoePreset = {
+  id: 'montgomery-tab-11-6-ccd',
+  name: 'Montgomery Tab. 11.6 (CCD Rotacionável, k=2)',
+  description:
+    'Benchmark clássico de Superfície de Resposta (RSM) com 5 pontos centrais e ótimo interno.',
+  design_type: 'ccd',
+  alpha_type: 'rotatable',
+  factors: [
+    { code: 'A', name: 'Tempo de reação', unit: 'min', low: 80, high: 90 },
+    { code: 'B', name: 'Temperatura', unit: '°C', low: 170, high: 180 },
+  ],
+  replicates: 1,
+  center_points: 5,
+  randomize: false,
+  seed: null,
+  responses: [{ id: 'resp_rendimento_ccd', name: 'Rendimento', unit: '%' }],
+  valuesByStdOrder: {
+    resp_rendimento_ccd: {
+      1: 76.5,
+      2: 78.0,
+      3: 77.0,
+      4: 79.5,
+      5: 75.6,
+      6: 78.4,
+      7: 77.0,
+      8: 78.5,
+      9: 79.9,
+      10: 80.3,
+      11: 80.0,
+      12: 79.7,
+      13: 79.8,
+    },
+  },
+}

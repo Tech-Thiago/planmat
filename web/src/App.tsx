@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   BarChart3,
+  BookOpenCheck,
   CheckCircle2,
   Copy,
   Download,
@@ -14,6 +15,7 @@ import {
   Play,
   Plus,
   Printer,
+  Quote,
   RotateCcw,
   Save,
   Sparkles,
@@ -24,6 +26,7 @@ import {
   Upload,
   X,
 } from 'lucide-react'
+import { CiteModal, ValidationMethodsModal } from './components/CredibilityModals'
 import { PlotsPanel } from './components/PlotsPanel'
 import { DOE_PRESETS, type DoePreset } from './data/presets'
 import type {
@@ -288,6 +291,8 @@ export function App() {
 
   // Modal de Exportação de Relatório
   const [exportModalOpen, setExportModalOpen] = useState<boolean>(false)
+  const [validationModalOpen, setValidationModalOpen] = useState<boolean>(false)
+  const [citeModalOpen, setCiteModalOpen] = useState<boolean>(false)
   const [exportSections, setExportSections] = useState<ExportSections>({
     cadastro: true,
     matriz: false,
@@ -586,6 +591,96 @@ export function App() {
       showToast(`Matriz gerada com ${nextDesign.total_runs} ensaios.`)
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Erro ao gerar matriz.')
+    } finally {
+      setIsGenerating(false)
+    }
+  }
+
+  // Carregar benchmark e executar análise ao vivo
+  const handleLoadBenchmark = async (preset: DoePreset) => {
+    if (!engineReady) return
+    setValidationModalOpen(false)
+    setIsGenerating(true)
+    setAnalysisError(null)
+    try {
+      const presetDesignType: DesignType = preset.design_type || 'factorial_2k'
+      const presetAlphaType: CcdAlphaType = preset.alpha_type || 'rotatable'
+
+      let nextDesign: FactorialDesign
+      if (presetDesignType === 'ccd') {
+        nextDesign = await doeClient.generateCcd({
+          factors: preset.factors,
+          alpha_type: presetAlphaType,
+          replicates: preset.replicates,
+          center_points: preset.center_points,
+          randomize: preset.randomize,
+          seed: preset.seed,
+        })
+      } else if (presetDesignType === 'box_behnken') {
+        nextDesign = await doeClient.generateBoxBehnken({
+          factors: preset.factors,
+          center_points: preset.center_points,
+          randomize: preset.randomize,
+          seed: preset.seed,
+        })
+      } else {
+        nextDesign = await doeClient.generateDesign({
+          factors: preset.factors,
+          replicates: preset.replicates,
+          center_points: preset.center_points,
+          randomize: preset.randomize,
+          seed: preset.seed,
+        })
+      }
+
+      nextDesign.runs = nextDesign.runs.map((run) => {
+        const respMap: Record<string, number | null> = {}
+        for (const r of preset.responses) {
+          respMap[r.id] = preset.valuesByStdOrder[r.id]?.[run.std_order] ?? null
+        }
+        return { ...run, responses: respMap }
+      })
+
+      const firstResp = preset.responses[0]
+      const isRsm = presetDesignType === 'ccd' || presetDesignType === 'box_behnken'
+      const fullTerms = buildAllModelTerms(nextDesign.factors, isRsm)
+
+      setProjectName(preset.name)
+      setDesignType(presetDesignType)
+      setCcdAlphaType(presetAlphaType)
+      setFactors(preset.factors)
+      setResponses(preset.responses)
+      setReplicates(preset.replicates)
+      setCenterPoints(preset.center_points)
+      setRandomize(preset.randomize)
+      setSeed(preset.seed !== null ? String(preset.seed) : '')
+      setDesign(nextDesign)
+      setDraftInputs({})
+      setActiveResponseId(firstResp.id)
+      setSelectedTermsByResponse({ [firstResp.id]: fullTerms })
+      setOptResult(null)
+      setMultiOptResult(null)
+      setConfirmResult(null)
+      setActiveTab('analise')
+
+      const runsForEngine: DesignRun[] = nextDesign.runs.map((r) => ({
+        ...r,
+        y: r.responses?.[firstResp.id] ?? null,
+      }))
+      const result = await doeClient.analyze({
+        factors: nextDesign.factors,
+        runs: runsForEngine,
+        response_name: firstResp.name,
+        included_terms: fullTerms,
+        alpha,
+        include_curvature: true,
+      })
+      setAnalysesByResponse({ [firstResp.id]: result })
+      showToast(`Benchmark "${preset.name}" carregado e analisado ao vivo.`)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erro ao carregar benchmark.'
+      setAnalysisError(msg)
+      showToast(msg)
     } finally {
       setIsGenerating(false)
     }
@@ -1373,33 +1468,54 @@ export function App() {
         </div>
 
         {/* Navegação de Abas */}
-        <div className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-4 pb-2">
-          {tabs.map((tab) => {
-            const active = activeTab === tab.id
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                disabled={tab.disabled}
-                onClick={() => {
-                  setActiveTab(tab.id)
-                  if (tab.id === 'analise' && !currentAnalysis && engineReady) {
-                    runAnalysis()
-                  }
-                }}
-                className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium whitespace-nowrap transition ${
-                  active
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : tab.disabled
-                      ? 'cursor-not-allowed text-slate-400 dark:text-slate-600'
-                      : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
-                }`}
-              >
-                {tab.icon}
-                {tab.label}
-              </button>
-            )
-          })}
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 pb-2">
+          <div className="flex gap-1 overflow-x-auto">
+            {tabs.map((tab) => {
+              const active = activeTab === tab.id
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  disabled={tab.disabled}
+                  onClick={() => {
+                    setActiveTab(tab.id)
+                    if (tab.id === 'analise' && !currentAnalysis && engineReady) {
+                      runAnalysis()
+                    }
+                  }}
+                  className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium whitespace-nowrap transition ${
+                    active
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : tab.disabled
+                        ? 'cursor-not-allowed text-slate-400 dark:text-slate-600'
+                        : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {tab.icon}
+                  {tab.label}
+                </button>
+              )
+            })}
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setValidationModalOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+            >
+              <BookOpenCheck className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+              Validação &amp; Métodos
+            </button>
+            <button
+              type="button"
+              onClick={() => setCiteModalOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+            >
+              <Quote className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+              Como citar
+            </button>
+          </div>
         </div>
       </header>
 
@@ -3043,6 +3159,43 @@ export function App() {
           </div>
         )}
       </main>
+
+      {/* Rodapé discreto */}
+      <footer className="no-print border-t border-slate-200 bg-white/60 py-4 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4">
+          <span>
+            PlanMat DoE &amp; RSM — Processamento estatístico 100% local via Pyodide (WebAssembly).
+          </span>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setValidationModalOpen(true)}
+              className="hover:text-blue-600 hover:underline dark:hover:text-blue-400"
+            >
+              Validação &amp; Métodos
+            </button>
+            <button
+              type="button"
+              onClick={() => setCiteModalOpen(true)}
+              className="hover:text-blue-600 hover:underline dark:hover:text-blue-400"
+            >
+              Como citar
+            </button>
+          </div>
+        </div>
+      </footer>
+
+      <ValidationMethodsModal
+        open={validationModalOpen}
+        onClose={() => setValidationModalOpen(false)}
+        onLoadBenchmark={handleLoadBenchmark}
+        engineReady={engineReady}
+      />
+
+      <CiteModal
+        open={citeModalOpen}
+        onClose={() => setCiteModalOpen(false)}
+      />
 
       {/* Ficha de Bancada para Impressão */}
       {design && (
