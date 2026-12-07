@@ -22,6 +22,16 @@ def fit_ols_numpy(X: np.ndarray, y: np.ndarray) -> dict[str, Any]:
 
     XtX_inv = np.linalg.pinv(X.T @ X)
 
+    h_diag = np.sum((X @ XtX_inv) * X, axis=1)
+    denom = 1.0 - h_diag
+    if df_resid > 0 and not np.any(denom <= 1e-12):
+        e_pred = resid / denom
+        press: float | None = float(np.sum(e_pred ** 2))
+        r2_pred: float | None = float(1.0 - press / ss_total) if ss_total > 0 else 1.0
+    else:
+        press = None
+        r2_pred = None
+
     if df_resid > 0:
         mse_resid = ss_resid / df_resid
         cov_beta = mse_resid * XtX_inv
@@ -46,6 +56,8 @@ def fit_ols_numpy(X: np.ndarray, y: np.ndarray) -> dict[str, Any]:
         "se": se,
         "r2": r2,
         "r2_adj": r2_adj,
+        "press": press,
+        "r2_pred": r2_pred,
     }
 
 
@@ -240,6 +252,35 @@ def _format_equation(coefs: dict[str, float], response_name: str, decimals: int 
     return f"{response_name} = " + " ".join(parts)
 
 
+def _normalize_active_terms(
+    raw_terms: list[str],
+    factor_codes: list[str],
+) -> list[str]:
+    """Normaliza termos do modelo, remove duplicatas e intercepto explícito, e valida fatores."""
+    allowed = set(factor_codes)
+    seen: set[str] = set()
+    normalized: list[str] = []
+
+    for raw in raw_terms:
+        cleaned = str(raw).strip().replace("*", ":").replace("·", ":").replace("²", "^2")
+        if not cleaned:
+            continue
+        if cleaned.lower() in {"intercept", "intercepto"}:
+            continue
+        parts = _parse_term(cleaned)
+        if not parts:
+            continue
+        for p in parts:
+            if p not in allowed:
+                raise ValueError(f"Termo inválido '{raw}': fator '{p}' não existe no experimento.")
+        canonical = _canonical_term_key(list(parts))
+        if canonical not in seen:
+            seen.add(canonical)
+            normalized.append(canonical)
+
+    return normalized
+
+
 def analyze_factorial_2k(
     factors: list[dict[str, Any]],
     runs: list[dict[str, Any]],
@@ -247,6 +288,7 @@ def analyze_factorial_2k(
     terms: list[str] | None = None,
     alpha: float = 0.05,
     include_curvature: bool = True,
+    included_terms: list[str] | None = None,
 ) -> dict[str, Any]:
     """
     Executa a análise estatística completa de um fatorial 2^k (com ou sem réplicas/pontos centrais).
@@ -256,7 +298,12 @@ def analyze_factorial_2k(
         raise ValueError("O nível de significância (alfa) deve estar entre 0 e 0,5.")
 
     factor_codes = [str(f["code"]).upper() for f in factors]
-    active_terms = list(terms) if terms is not None else default_terms(factor_codes)
+    source_terms = (
+        list(included_terms)
+        if included_terms is not None
+        else (list(terms) if terms is not None else default_terms(factor_codes))
+    )
+    active_terms = _normalize_active_terms(source_terms, factor_codes)
     if not active_terms:
         raise ValueError("Selecione pelo menos um termo para ajustar o modelo.")
 
@@ -348,6 +395,22 @@ def analyze_factorial_2k(
                 f_j = 0.0
                 p_j = 1.0
         return ss_j, se_j, t_j, f_j, p_j
+
+    if not saturated:
+        _, int_se, int_t, _, int_p = _term_stats(0)
+        intercept_info = {
+            "coef_coded": coded_intercept,
+            "se_coef": int_se,
+            "t_value": int_t,
+            "p_value": int_p,
+        }
+    else:
+        intercept_info = {
+            "coef_coded": coded_intercept,
+            "se_coef": None,
+            "t_value": None,
+            "p_value": None,
+        }
 
     # Tabela de coeficientes e Pareto
     coefficients_table: list[dict[str, Any]] = []
@@ -588,8 +651,11 @@ def analyze_factorial_2k(
         "model_summary": {
             "r2": float(fit["r2"]),
             "r2_adj": float(fit["r2_adj"]) if fit["r2_adj"] is not None else None,
+            "r2_pred": float(fit["r2_pred"]) if fit["r2_pred"] is not None else None,
+            "press": float(fit["press"]) if fit["press"] is not None else None,
             "s": float(np.sqrt(mse_resid)) if not saturated else None,
         },
+        "intercept": intercept_info,
         "equations": {
             "coded_coefs": coded_eq_dict,
             "real_coefs": real_coefs,

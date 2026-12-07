@@ -97,6 +97,7 @@ class DoeEngineClient {
     runs: DesignRun[]
     response_name: string
     terms?: string[]
+    included_terms?: string[]
     alpha?: number
     include_curvature?: boolean
   }) {

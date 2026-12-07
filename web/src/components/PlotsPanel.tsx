@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Plotly from 'plotly.js-dist-min'
-import { Download } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Download, Info } from 'lucide-react'
 import type {
   AnalysisResult,
   FactorNormalized,
@@ -583,6 +583,9 @@ export function PlotsPanel({
   }, [validSurface])
 
   const normality = analysis.residuals.normality
+  const lof = analysis.lack_of_fit
+  const shapiroFailed = Boolean(normality && normality.p_value < 0.05)
+  const lofFailed = Boolean(lof && lof.p_value !== null && lof.p_value < 0.05)
 
   return (
     <div className="space-y-4">
@@ -791,6 +794,85 @@ export function PlotsPanel({
             },
           }}
         />
+
+        {/* Diagnóstico Inteligente dos Resíduos */}
+        <div
+          className={`rounded-xl border p-4 shadow-xs lg:col-span-2 ${
+            analysis.saturated
+              ? 'border-slate-200 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-900/70'
+              : shapiroFailed || lofFailed
+                ? 'border-amber-200 bg-amber-50/80 dark:border-amber-900/60 dark:bg-amber-950/30'
+                : 'border-emerald-200 bg-emerald-50/70 dark:border-emerald-900/60 dark:bg-emerald-950/25'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              {analysis.saturated ? (
+                <Info className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+              ) : shapiroFailed || lofFailed ? (
+                <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+              ) : (
+                <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+              )}
+              <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                Diagnóstico Inteligente dos Resíduos
+              </h4>
+            </div>
+            <span
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                analysis.saturated
+                  ? 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                  : shapiroFailed || lofFailed
+                    ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300'
+                    : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300'
+              }`}
+            >
+              {analysis.saturated
+                ? 'Modelo saturado'
+                : shapiroFailed || lofFailed
+                  ? 'Atenção aos pressupostos'
+                  : 'Pressupostos dos resíduos adequados'}
+            </span>
+          </div>
+
+          {analysis.saturated ? (
+            <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">
+              Não é possível avaliar normalidade ou falta de ajuste com 0 graus de liberdade residuais. Desmarque termos não significativos na tabela de Coeficientes para liberar o diagnóstico completo.
+            </p>
+          ) : shapiroFailed || lofFailed ? (
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-amber-900 dark:text-amber-200">
+              {shapiroFailed && normality && (
+                <li>
+                  <strong>Normalidade (Shapiro-Wilk p = {formatPValue(normality.p_value)} &lt; 0,05):</strong>{' '}
+                  os resíduos fogem da distribuição normal. Verifique se há ensaios atípicos (outliers) nos gráficos acima ou teste transformações na resposta (ex.:{' '}
+                  <code className="rounded bg-amber-100/80 px-1 py-0.5 font-mono text-[11px] dark:bg-amber-900/50">
+                    ln(y)
+                  </code>{' '}
+                  ou{' '}
+                  <code className="rounded bg-amber-100/80 px-1 py-0.5 font-mono text-[11px] dark:bg-amber-900/50">
+                    sqrt(y)
+                  </code>
+                  ).
+                </li>
+              )}
+              {lofFailed && lof && (
+                <li>
+                  <strong>Falta de Ajuste significativa (p = {formatPValue(lof.p_value)} &lt; 0,05):</strong>{' '}
+                  o modelo atual não captura toda a curvatura ou variação sistemática dos dados. Considere adicionar termos quadráticos (CCD ou Box-Behnken) ou revisar a faixa experimental.
+                </li>
+              )}
+            </ul>
+          ) : (
+            <p className="mt-2 text-xs text-emerald-900 dark:text-emerald-200">
+              {normality
+                ? `Shapiro-Wilk p = ${formatPValue(normality.p_value)} (normalidade atendida)`
+                : 'Resíduos dentro dos critérios esperados'}
+              {lof && lof.p_value !== null
+                ? ` • Falta de Ajuste p = ${formatPValue(lof.p_value)} (não significativa).`
+                : ' • Sem réplicas suficientes para teste de Falta de Ajuste.'}
+            </p>
+          )}
+        </div>
       </div>
 
       {/* Superfície de Resposta e Contorno */}

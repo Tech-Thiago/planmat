@@ -86,7 +86,15 @@ export interface AnalysisResult {
   model_summary: {
     r2: number
     r2_adj: number | null
+    r2_pred: number | null
+    press: number | null
     s: number | null
+  }
+  intercept?: {
+    coef_coded: number
+    se_coef: number | null
+    t_value: number | null
+    p_value: number | null
   }
   equations: {
     coded_coefs: Record<string, number>

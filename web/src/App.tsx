@@ -13,6 +13,7 @@ import {
   Play,
   Plus,
   Printer,
+  RotateCcw,
   Sparkles,
   Sun,
   Table2,
@@ -92,6 +93,56 @@ function buildAllModelTerms(
 
 function formatTermLabel(term: string): string {
   return term.replace('^2', '²')
+}
+
+interface HierarchyViolation {
+  missingParent: string
+  dependentTerms: string[]
+}
+
+function findHierarchyViolations(
+  selectedTerms: string[],
+  allTerms: string[],
+): HierarchyViolation[] {
+  const selectedSet = new Set(selectedTerms)
+  const allSet = new Set(allTerms)
+  const grouped = new Map<string, Set<string>>()
+
+  const addViolation = (parent: string, dependent: string) => {
+    if (!allSet.has(parent) || selectedSet.has(parent)) return
+    let deps = grouped.get(parent)
+    if (!deps) {
+      deps = new Set<string>()
+      grouped.set(parent, deps)
+    }
+    deps.add(dependent)
+  }
+
+  for (const term of selectedTerms) {
+    if (term.endsWith('^2')) {
+      const base = term.slice(0, -2)
+      addViolation(base, term)
+    } else if (term.includes(':')) {
+      const parts = term.split(':')
+      const combineSubsets = (start: number, targetLen: number, acc: string[]) => {
+        if (acc.length === targetLen) {
+          addViolation(acc.join(':'), term)
+          return
+        }
+        for (let i = start; i < parts.length; i++) {
+          combineSubsets(i + 1, targetLen, [...acc, parts[i]])
+        }
+      }
+      for (let len = 1; len < parts.length; len++) {
+        combineSubsets(0, len, [])
+      }
+    }
+  }
+
+  return Array.from(grouped.entries()).map(([missingParent, deps]) => ({
+    missingParent,
+    dependentTerms: Array.from(deps),
+  }))
 }
 
 function designTypeLabel(designType: DesignType, alphaType?: CcdAlphaType): string {
@@ -375,6 +426,38 @@ export function App() {
 
   const currentAnalysis = analysesByResponse[activeResponseId] || null
 
+  const hierarchyViolations = useMemo(
+    () => findHierarchyViolations(currentSelectedTerms, allAvailableTerms),
+    [currentSelectedTerms, allAvailableTerms],
+  )
+
+  const hasPendingTermChanges = useMemo(() => {
+    if (!currentAnalysis) return false
+    if (currentSelectedTerms.length !== currentAnalysis.active_terms.length) {
+      return true
+    }
+    const activeSet = new Set(currentAnalysis.active_terms)
+    return currentSelectedTerms.some((t) => !activeSet.has(t))
+  }, [currentAnalysis, currentSelectedTerms])
+
+  const isReducedModel = useMemo(() => {
+    if (currentSelectedTerms.length < allAvailableTerms.length) return true
+    if (currentAnalysis && currentAnalysis.active_terms.length < allAvailableTerms.length) {
+      return true
+    }
+    return false
+  }, [currentSelectedTerms, allAvailableTerms, currentAnalysis])
+
+  const coefByTerm = useMemo(() => {
+    const map = new Map<string, AnalysisResult['coefficients'][number]>()
+    if (currentAnalysis) {
+      for (const c of currentAnalysis.coefficients) {
+        map.set(c.term, c)
+      }
+    }
+    return map
+  }, [currentAnalysis])
+
   // Gerar matriz
   const handleGenerateDesign = async () => {
     if (!engineReady) return
@@ -629,7 +712,7 @@ export function App() {
           factors: design.factors,
           runs: runsForEngine,
           response_name: activeResponse.name,
-          terms: termsToUse,
+          included_terms: termsToUse,
           alpha,
           include_curvature: true,
         })
@@ -729,7 +812,7 @@ export function App() {
           factors: design.factors,
           runs: runsForEngine,
           response_name: r.name,
-          terms: termsForResp,
+          included_terms: termsForResp,
           alpha,
           include_curvature: true,
         })
@@ -876,7 +959,7 @@ export function App() {
       `- **Resposta analisada:** ${currentAnalysis.response_name}${activeResponse?.unit ? ` (${activeResponse.unit})` : ''}`,
       `- **Ensaios válidos:** ${currentAnalysis.n_obs} (${currentAnalysis.n_center} centrais)`,
       `- **Nível de significância (α):** ${formatPtBr(currentAnalysis.alpha, 2)}`,
-      `- **R²:** ${formatPtBr(currentAnalysis.model_summary.r2 * 100, 2)}% | **R² ajustado:** ${currentAnalysis.model_summary.r2_adj !== null ? `${formatPtBr(currentAnalysis.model_summary.r2_adj * 100, 2)}%` : '-'} | **s:** ${formatPtBr(currentAnalysis.model_summary.s, 4)}`,
+      `- **R²:** ${formatPtBr(currentAnalysis.model_summary.r2 * 100, 2)}% | **R² ajustado:** ${currentAnalysis.model_summary.r2_adj !== null ? `${formatPtBr(currentAnalysis.model_summary.r2_adj * 100, 2)}%` : '-'} | **R² pred:** ${currentAnalysis.model_summary.r2_pred !== null ? `${formatPtBr(currentAnalysis.model_summary.r2_pred * 100, 2)}%` : 'N/A (saturado)'} | **PRESS:** ${currentAnalysis.model_summary.press !== null ? formatPtBr(currentAnalysis.model_summary.press, 4) : 'N/A'} | **s:** ${formatPtBr(currentAnalysis.model_summary.s, 4)}`,
       '',
       '## Equações do Modelo',
       `- **Codificada:** \`${currentAnalysis.equations.coded_str}\``,
@@ -1788,50 +1871,52 @@ export function App() {
                 </div>
               </div>
 
-              {/* Seleção de termos do modelo */}
-              <div className="mt-4 border-t border-slate-200 pt-3 dark:border-slate-800">
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                    Termos incluídos no modelo (desmarque para reduzir modelo saturado):
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedTermsByResponse((prev) => ({
-                        ...prev,
-                        [activeResponseId]: allAvailableTerms,
-                      }))
-                      runAnalysis(allAvailableTerms)
-                    }}
-                    className="text-xs font-medium text-blue-600 hover:underline dark:text-blue-400"
-                  >
-                    Restaurar todos
-                  </button>
+              {/* Seleção inicial de termos quando ainda não há análise exibida */}
+              {!currentAnalysis && (
+                <div className="mt-4 border-t border-slate-200 pt-3 dark:border-slate-800">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                      Termos incluídos no modelo:
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedTermsByResponse((prev) => ({
+                          ...prev,
+                          [activeResponseId]: allAvailableTerms,
+                        }))
+                        runAnalysis(allAvailableTerms)
+                      }}
+                      className="text-xs font-medium text-blue-600 hover:underline dark:text-blue-400"
+                    >
+                      Restaurar todos
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {allAvailableTerms.map((term) => {
+                      const checked = currentSelectedTerms.includes(term)
+                      return (
+                        <label
+                          key={term}
+                          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition ${
+                            checked
+                              ? 'border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-500 dark:bg-blue-950/40 dark:text-blue-300'
+                              : 'border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleTerm(term)}
+                            className="h-3.5 w-3.5 accent-blue-600"
+                          />
+                          {formatTermLabel(term)}
+                        </label>
+                      )
+                    })}
+                  </div>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  {allAvailableTerms.map((term) => {
-                    const checked = currentSelectedTerms.includes(term)
-                    return (
-                      <label
-                        key={term}
-                        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition ${
-                          checked
-                            ? 'border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-500 dark:bg-blue-950/40 dark:text-blue-300'
-                            : 'border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400'
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => toggleTerm(term)}
-                          className="h-3.5 w-3.5 accent-blue-600"
-                        />
-                        {formatTermLabel(term)}
-                      </label>
-                    )
-                  })}
-                </div>
-              </div>
+              )}
             </div>
 
             {analysisError && (
@@ -1879,8 +1964,8 @@ export function App() {
                   </div>
                 )}
 
-                {/* Métricas R², R² ajustado e s */}
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                {/* Métricas R², R² ajustado, R² pred e s */}
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                   <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
                     <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
                       R² (Explicação)
@@ -1897,6 +1982,34 @@ export function App() {
                       {currentAnalysis.model_summary.r2_adj !== null
                         ? `${formatPtBr(currentAnalysis.model_summary.r2_adj * 100, 2)}%`
                         : '-'}
+                    </div>
+                  </div>
+                  <div
+                    className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+                    title={
+                      currentAnalysis.model_summary.press !== null
+                        ? `PRESS = ${formatPtBr(currentAnalysis.model_summary.press, 4)} (Soma dos Quadrados dos Resíduos Preditos)`
+                        : 'Indisponível em modelo saturado ou com alavancagem h_ii = 1'
+                    }
+                  >
+                    <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                      R² Predição (R² pred)
+                    </div>
+                    <div
+                      className={`mt-1 font-bold ${
+                        currentAnalysis.model_summary.r2_pred !== null
+                          ? 'text-2xl'
+                          : 'text-lg text-slate-500 dark:text-slate-400'
+                      }`}
+                    >
+                      {currentAnalysis.model_summary.r2_pred !== null
+                        ? `${formatPtBr(currentAnalysis.model_summary.r2_pred * 100, 2)}%`
+                        : 'N/A (saturado)'}
+                    </div>
+                    <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                      {currentAnalysis.model_summary.press !== null
+                        ? `PRESS = ${formatPtBr(currentAnalysis.model_summary.press, 4)}`
+                        : 'PRESS: N/A'}
                     </div>
                   </div>
                   <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
@@ -1932,12 +2045,75 @@ export function App() {
                 {/* Coeficientes e ANOVA */}
                 <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
                   <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-                    <h3 className="mb-3 text-sm font-semibold">
-                      Efeitos e Coeficientes Codificados
-                    </h3>
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-sm font-semibold">
+                          Efeitos e Coeficientes Codificados
+                        </h3>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Desmarque termos (ex.: p &gt; 0,05) para reduzir o modelo e recalcular
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={
+                            !engineReady ||
+                            isAnalyzing ||
+                            currentSelectedTerms.length === 0
+                          }
+                          onClick={() => runAnalysis(currentSelectedTerms)}
+                          className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
+                            hasPendingTermChanges
+                              ? 'bg-blue-600 text-white hover:bg-blue-700'
+                              : 'border border-slate-300 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800'
+                          }`}
+                        >
+                          {isAnalyzing ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Play className="h-3.5 w-3.5" />
+                          )}
+                          Recalcular modelo
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!isReducedModel || isAnalyzing}
+                          onClick={() => {
+                            setSelectedTermsByResponse((prev) => ({
+                              ...prev,
+                              [activeResponseId]: allAvailableTerms,
+                            }))
+                            runAnalysis(allAvailableTerms)
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          Restaurar modelo completo
+                        </button>
+                      </div>
+                    </div>
+
+                    {hierarchyViolations.length > 0 && (
+                      <div className="mb-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-2 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300">
+                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        <div>
+                          <span className="font-semibold">Aviso de hierarquia: </span>
+                          {hierarchyViolations
+                            .map(
+                              (v) =>
+                                `${formatTermLabel(v.missingParent)} foi removido mantendo ${v.dependentTerms.map(formatTermLabel).join(', ')}`,
+                            )
+                            .join('; ')}
+                          . Recomenda-se manter termos de menor ordem (opcional).
+                        </div>
+                      </div>
+                    )}
+
                     <table className="w-full text-left text-xs">
                       <thead>
                         <tr className="border-b border-slate-200 text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                          <th className="py-2 pr-2 whitespace-nowrap">Incluir</th>
                           <th className="py-2 pr-3 whitespace-nowrap">Termo</th>
                           <th className="py-2 pr-3 whitespace-nowrap">Efeito</th>
                           <th className="py-2 pr-3 whitespace-nowrap">Coef.</th>
@@ -1947,35 +2123,95 @@ export function App() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                        {currentAnalysis.coefficients.map((c) => (
-                          <tr
-                            key={c.term}
-                            className={
-                              c.significant
-                                ? 'bg-blue-50/50 font-medium dark:bg-blue-950/20'
-                                : ''
-                            }
-                          >
-                            <td className="py-2 pr-3 font-semibold whitespace-nowrap">
-                              {formatTermLabel(c.term)}
-                            </td>
-                            <td className="py-2 pr-3 whitespace-nowrap">{formatPtBr(c.effect, 4)}</td>
-                            <td className="py-2 pr-3 whitespace-nowrap">{formatPtBr(c.coef_coded, 4)}</td>
-                            <td className="py-2 pr-3 whitespace-nowrap">{formatPtBr(c.se_coef, 4)}</td>
-                            <td className="py-2 pr-3 whitespace-nowrap">{formatPtBr(c.t_value, 3)}</td>
-                            <td className="py-2 whitespace-nowrap">
-                              <span
-                                className={
-                                  c.significant
-                                    ? 'font-semibold text-blue-600 dark:text-blue-400'
+                        <tr>
+                          <td className="py-2 pr-2 text-slate-400" title="Intercepto fixo no modelo">
+                            —
+                          </td>
+                          <td className="py-2 pr-3 font-semibold whitespace-nowrap">
+                            Intercepto
+                          </td>
+                          <td className="py-2 pr-3 whitespace-nowrap text-slate-400">—</td>
+                          <td className="py-2 pr-3 whitespace-nowrap">
+                            {formatPtBr(currentAnalysis.equations.coded_coefs.Intercept, 4)}
+                          </td>
+                          <td className="py-2 pr-3 whitespace-nowrap">
+                            {formatPtBr(currentAnalysis.intercept?.se_coef, 4)}
+                          </td>
+                          <td className="py-2 pr-3 whitespace-nowrap">
+                            {formatPtBr(currentAnalysis.intercept?.t_value, 3)}
+                          </td>
+                          <td className="py-2 whitespace-nowrap">
+                            {formatPValue(currentAnalysis.intercept?.p_value)}
+                          </td>
+                        </tr>
+                        {allAvailableTerms.map((term) => {
+                          const c = coefByTerm.get(term)
+                          const isChecked = currentSelectedTerms.includes(term)
+                          const isLastChecked = isChecked && currentSelectedTerms.length <= 1
+                          return (
+                            <tr
+                              key={term}
+                              className={
+                                !c
+                                  ? 'opacity-55'
+                                  : c.significant
+                                    ? 'bg-blue-50/50 font-medium dark:bg-blue-950/20'
                                     : ''
-                                }
-                              >
-                                {formatPValue(c.p_value)}
-                              </span>
-                            </td>
-                          </tr>
-                        ))}
+                              }
+                            >
+                              <td className="py-2 pr-2">
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  disabled={isLastChecked}
+                                  onChange={() => toggleTerm(term)}
+                                  aria-label={`Incluir termo ${formatTermLabel(term)}`}
+                                  className="h-3.5 w-3.5 cursor-pointer accent-blue-600 disabled:cursor-not-allowed"
+                                />
+                              </td>
+                              <td className="py-2 pr-3 font-semibold whitespace-nowrap">
+                                <span>{formatTermLabel(term)}</span>
+                                {!c && (
+                                  <span className="ml-1.5 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-normal text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                                    {isChecked ? 'Será incluído' : 'Removido'}
+                                  </span>
+                                )}
+                                {c && !isChecked && (
+                                  <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-normal text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                                    Pendente
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-2 pr-3 whitespace-nowrap">
+                                {c ? formatPtBr(c.effect, 4) : '—'}
+                              </td>
+                              <td className="py-2 pr-3 whitespace-nowrap">
+                                {c ? formatPtBr(c.coef_coded, 4) : '—'}
+                              </td>
+                              <td className="py-2 pr-3 whitespace-nowrap">
+                                {c ? formatPtBr(c.se_coef, 4) : '—'}
+                              </td>
+                              <td className="py-2 pr-3 whitespace-nowrap">
+                                {c ? formatPtBr(c.t_value, 3) : '—'}
+                              </td>
+                              <td className="py-2 whitespace-nowrap">
+                                {c ? (
+                                  <span
+                                    className={
+                                      c.significant
+                                        ? 'font-semibold text-blue-600 dark:text-blue-400'
+                                        : ''
+                                    }
+                                  >
+                                    {formatPValue(c.p_value)}
+                                  </span>
+                                ) : (
+                                  '—'
+                                )}
+                              </td>
+                            </tr>
+                          )
+                        })}
                       </tbody>
                     </table>
                   </div>
