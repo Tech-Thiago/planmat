@@ -29,6 +29,8 @@ import {
 import { CiteModal, ValidationMethodsModal } from './components/CredibilityModals'
 import { PlotsPanel } from './components/PlotsPanel'
 import { DOE_PRESETS, type DoePreset } from './data/presets'
+import { useI18n } from './i18n/I18nContext'
+import type { Language } from './i18n/types'
 import type {
   AnalysisResult,
   CcdAlphaType,
@@ -183,6 +185,7 @@ function loadSavedState(): Partial<ProjectSnapshot> | null {
 }
 
 export function App() {
+  const { lang, setLang, t } = useI18n()
   const saved = useMemo(() => loadSavedState(), [])
 
   const [darkMode, setDarkMode] = useState<boolean>(() => {
@@ -1360,22 +1363,22 @@ export function App() {
   }
 
   const tabs: Array<{ id: TabId; label: string; icon: React.ReactNode; disabled?: boolean }> = [
-    { id: 'cadastro', label: '1. Cadastro', icon: <FlaskConical className="h-4 w-4" /> },
+    { id: 'cadastro', label: t.tabs.setup, icon: <FlaskConical className="h-4 w-4" /> },
     {
       id: 'matriz',
-      label: '2. Matriz e Dados',
+      label: t.tabs.matrix,
       icon: <Table2 className="h-4 w-4" />,
       disabled: !design,
     },
     {
       id: 'analise',
-      label: '3. Análise e Gráficos',
+      label: t.tabs.analysis,
       icon: <BarChart3 className="h-4 w-4" />,
       disabled: !design,
     },
     {
       id: 'otimizacao',
-      label: '4. Otimização',
+      label: t.tabs.optimization,
       icon: <Target className="h-4 w-4" />,
       disabled: !design || !currentAnalysis,
     },
@@ -1421,17 +1424,23 @@ export function App() {
               ) : (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               )}
-              <span>{engineError || engineStatus}</span>
+              <span>
+                {engineError
+                  ? engineError
+                  : engineReady
+                    ? t.header.engineReady
+                    : engineStatus}
+              </span>
             </div>
 
             <button
               type="button"
               onClick={handleSaveProject}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-              title="Salvar projeto completo (.planmat.json)"
+              title={t.header.saveProjectTitle}
             >
               <Save className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-              Salvar projeto
+              {t.header.saveProject}
             </button>
 
             <button
@@ -1441,10 +1450,10 @@ export function App() {
                 jsonInputRef.current?.click()
               }}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-              title="Abrir projeto salvo (.planmat.json)"
+              title={t.header.openProjectTitle}
             >
               <FolderOpen className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-              Abrir projeto
+              {t.header.openProject}
             </button>
 
             <button
@@ -1453,14 +1462,35 @@ export function App() {
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               <FileDown className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-              Exportar Relatório
+              {t.header.exportReport}
             </button>
+
+            <div
+              className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-800"
+              role="group"
+              aria-label="Language"
+            >
+              {(['pt', 'en', 'es'] as Language[]).map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => setLang(code)}
+                  className={`rounded-md px-2 py-1 text-[11px] font-bold uppercase transition ${
+                    lang === code
+                      ? 'bg-blue-600 text-white'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                  }`}
+                >
+                  {code.toUpperCase()}
+                </button>
+              ))}
+            </div>
 
             <button
               type="button"
               onClick={() => setDarkMode((d) => !d)}
               className="rounded-lg border border-slate-200 p-2 text-slate-600 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-              title={darkMode ? 'Modo claro' : 'Modo escuro'}
+              title={darkMode ? t.header.lightMode : t.header.darkMode}
             >
               {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
@@ -1505,7 +1535,7 @@ export function App() {
               className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
             >
               <BookOpenCheck className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-              Validação &amp; Métodos
+              {t.header.validationMethods}
             </button>
             <button
               type="button"
@@ -1513,7 +1543,7 @@ export function App() {
               className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
             >
               <Quote className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-              Como citar
+              {t.header.cite}
             </button>
           </div>
         </div>
@@ -1937,10 +1967,10 @@ export function App() {
                   onClick={() => setShowCodedLevels((v) => !v)}
                   className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                 >
-                  Exibindo níveis: {showCodedLevels ? 'Codificados (-1 / +1)' : 'Reais'}
+                  {t.matrix.showingLevels} {showCodedLevels ? t.matrix.codedLevels : t.matrix.realLevels}
                 </button>
                 <span className="text-xs text-slate-500 dark:text-slate-400">
-                  Dica: você pode colar uma coluna direto do Excel nas células de resposta.
+                  {t.matrix.pasteHint}
                 </span>
               </div>
 
@@ -1958,7 +1988,7 @@ export function App() {
                   className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                 >
                   <Upload className="h-3.5 w-3.5" />
-                  Importar respostas (.xlsx / .csv)
+                  {t.matrix.importResponses}
                 </button>
                 <button
                   type="button"
@@ -1966,7 +1996,7 @@ export function App() {
                   className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                 >
                   <FileSpreadsheet className="h-3.5 w-3.5" />
-                  Exportar matriz (.xlsx)
+                  {t.matrix.exportXlsx}
                 </button>
                 <button
                   type="button"
@@ -1974,7 +2004,7 @@ export function App() {
                   className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                 >
                   <Download className="h-3.5 w-3.5" />
-                  Exportar CSV
+                  {t.matrix.exportCsv}
                 </button>
                 <button
                   type="button"
@@ -1982,7 +2012,7 @@ export function App() {
                   className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                 >
                   <Printer className="h-3.5 w-3.5" />
-                  Imprimir Ficha de Bancada
+                  {t.matrix.printSheet}
                 </button>
               </div>
             </div>
@@ -2118,7 +2148,7 @@ export function App() {
                 className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700"
               >
                 <BarChart3 className="h-4 w-4" />
-                Analisar resultados
+                {t.matrix.analyzeResults}
               </button>
             </div>
           </div>
@@ -2133,7 +2163,7 @@ export function App() {
                 <div className="flex flex-wrap items-end gap-4">
                   <div>
                     <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                      Resposta ativa
+                      {t.analysis.activeResponse}
                     </label>
                     <select
                       value={activeResponseId}
@@ -2150,7 +2180,7 @@ export function App() {
 
                   <div>
                     <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                      Nível de significância (α)
+                      {t.analysis.alphaLevel}
                     </label>
                     <select
                       value={alpha}
@@ -2172,7 +2202,7 @@ export function App() {
                       className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                     >
                       <Copy className="h-3.5 w-3.5" />
-                      Copiar Relatório (Markdown)
+                      {t.analysis.copyMarkdown}
                     </button>
                   )}
                   <button
@@ -2186,7 +2216,7 @@ export function App() {
                     ) : (
                       <Play className="h-4 w-4" />
                     )}
-                    Atualizar análise
+                    {t.analysis.updateAnalysis}
                   </button>
                 </div>
               </div>
@@ -2288,7 +2318,7 @@ export function App() {
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                   <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
                     <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                      R² (Explicação)
+                      {t.analysis.r2Title}
                     </div>
                     <div className="mt-1 text-2xl font-bold">
                       {formatPtBr(currentAnalysis.model_summary.r2 * 100, 2)}%
@@ -2296,7 +2326,7 @@ export function App() {
                   </div>
                   <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
                     <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                      R² Ajustado
+                      {t.analysis.r2AdjTitle}
                     </div>
                     <div className="mt-1 text-2xl font-bold">
                       {currentAnalysis.model_summary.r2_adj !== null
@@ -2308,12 +2338,12 @@ export function App() {
                     className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900"
                     title={
                       currentAnalysis.model_summary.press !== null
-                        ? `PRESS = ${formatPtBr(currentAnalysis.model_summary.press, 4)} (Soma dos Quadrados dos Resíduos Preditos)`
-                        : 'Indisponível em modelo saturado ou com alavancagem h_ii = 1'
+                        ? `${t.analysis.r2PredTooltipPrefix} ${formatPtBr(currentAnalysis.model_summary.press, 4)}`
+                        : t.analysis.r2PredTooltipNa
                     }
                   >
                     <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                      R² Predição (R² pred)
+                      {t.analysis.r2PredTitle}
                     </div>
                     <div
                       className={`mt-1 font-bold ${
@@ -2324,17 +2354,17 @@ export function App() {
                     >
                       {currentAnalysis.model_summary.r2_pred !== null
                         ? `${formatPtBr(currentAnalysis.model_summary.r2_pred * 100, 2)}%`
-                        : 'N/A (saturado)'}
+                        : t.analysis.naSaturated}
                     </div>
                     <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
                       {currentAnalysis.model_summary.press !== null
                         ? `PRESS = ${formatPtBr(currentAnalysis.model_summary.press, 4)}`
-                        : 'PRESS: N/A'}
+                        : t.analysis.pressNa}
                     </div>
                   </div>
                   <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
                     <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                      Desvio padrão residual (s)
+                      {t.analysis.sTitle}
                     </div>
                     <div className="mt-1 text-2xl font-bold">
                       {formatPtBr(currentAnalysis.model_summary.s, 4)}
@@ -2346,7 +2376,7 @@ export function App() {
                 <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                   <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
                     <div className="mb-1 text-xs font-semibold text-slate-500 uppercase dark:text-slate-400">
-                      Equação em Unidades Codificadas
+                      {t.analysis.codedEqTitle}
                     </div>
                     <p className="font-mono text-xs leading-relaxed break-words text-slate-800 dark:text-slate-200">
                       {currentAnalysis.equations.coded_str}
@@ -2354,7 +2384,7 @@ export function App() {
                   </div>
                   <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
                     <div className="mb-1 text-xs font-semibold text-slate-500 uppercase dark:text-slate-400">
-                      Equação em Unidades Reais
+                      {t.analysis.realEqTitle}
                     </div>
                     <p className="font-mono text-xs leading-relaxed break-words text-slate-800 dark:text-slate-200">
                       {currentAnalysis.equations.real_str}
@@ -2368,10 +2398,10 @@ export function App() {
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <h3 className="text-sm font-semibold">
-                          Efeitos e Coeficientes Codificados
+                          {t.analysis.coefsTitle}
                         </h3>
                         <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                          Desmarque termos (ex.: p &gt; 0,05) para reduzir o modelo e recalcular
+                          {t.analysis.coefsSubtitle}
                         </p>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
@@ -2394,7 +2424,7 @@ export function App() {
                           ) : (
                             <Play className="h-3.5 w-3.5" />
                           )}
-                          Recalcular modelo
+                          {t.analysis.recalculateModel}
                         </button>
                         <button
                           type="button"
@@ -2409,7 +2439,7 @@ export function App() {
                           className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                         >
                           <RotateCcw className="h-3.5 w-3.5" />
-                          Restaurar modelo completo
+                          {t.analysis.restoreFullModel}
                         </button>
                       </div>
                     </div>
@@ -2418,14 +2448,14 @@ export function App() {
                       <div className="mb-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-2 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300">
                         <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                         <div>
-                          <span className="font-semibold">Aviso de hierarquia: </span>
+                          <span className="font-semibold">{t.analysis.hierarchyPrefix} </span>
                           {hierarchyViolations
                             .map(
                               (v) =>
-                                `${formatTermLabel(v.missingParent)} foi removido mantendo ${v.dependentTerms.map(formatTermLabel).join(', ')}`,
+                                `${formatTermLabel(v.missingParent)} ${t.analysis.hierarchyRemovedKeeping} ${v.dependentTerms.map(formatTermLabel).join(', ')}`,
                             )
                             .join('; ')}
-                          . Recomenda-se manter termos de menor ordem (opcional).
+                          . {t.analysis.hierarchySuffix}
                         </div>
                       </div>
                     )}
@@ -2433,22 +2463,22 @@ export function App() {
                     <table className="w-full text-left text-xs">
                       <thead>
                         <tr className="border-b border-slate-200 text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                          <th className="py-2 pr-2 whitespace-nowrap">Incluir</th>
-                          <th className="py-2 pr-3 whitespace-nowrap">Termo</th>
-                          <th className="py-2 pr-3 whitespace-nowrap">Efeito</th>
-                          <th className="py-2 pr-3 whitespace-nowrap">Coef.</th>
-                          <th className="py-2 pr-3 whitespace-nowrap">EP</th>
-                          <th className="py-2 pr-3 whitespace-nowrap">t</th>
-                          <th className="py-2 whitespace-nowrap">Valor-p</th>
+                          <th className="py-2 pr-2 whitespace-nowrap">{t.analysis.colInclude}</th>
+                          <th className="py-2 pr-3 whitespace-nowrap">{t.analysis.colTerm}</th>
+                          <th className="py-2 pr-3 whitespace-nowrap">{t.analysis.colEffect}</th>
+                          <th className="py-2 pr-3 whitespace-nowrap">{t.analysis.colCoef}</th>
+                          <th className="py-2 pr-3 whitespace-nowrap">{t.analysis.colSe}</th>
+                          <th className="py-2 pr-3 whitespace-nowrap">{t.analysis.colT}</th>
+                          <th className="py-2 whitespace-nowrap">{t.analysis.colP}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                         <tr>
-                          <td className="py-2 pr-2 text-slate-400" title="Intercepto fixo no modelo">
+                          <td className="py-2 pr-2 text-slate-400" title={t.analysis.interceptTitle}>
                             —
                           </td>
                           <td className="py-2 pr-3 font-semibold whitespace-nowrap">
-                            Intercepto
+                            {t.analysis.interceptLabel}
                           </td>
                           <td className="py-2 pr-3 whitespace-nowrap text-slate-400">—</td>
                           <td className="py-2 pr-3 whitespace-nowrap">
@@ -2485,7 +2515,7 @@ export function App() {
                                   checked={isChecked}
                                   disabled={isLastChecked}
                                   onChange={() => toggleTerm(term)}
-                                  aria-label={`Incluir termo ${formatTermLabel(term)}`}
+                                  aria-label={`${t.analysis.colInclude} ${formatTermLabel(term)}`}
                                   className="h-3.5 w-3.5 cursor-pointer accent-blue-600 disabled:cursor-not-allowed"
                                 />
                               </td>
@@ -2493,12 +2523,12 @@ export function App() {
                                 <span>{formatTermLabel(term)}</span>
                                 {!c && (
                                   <span className="ml-1.5 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-normal text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-                                    {isChecked ? 'Será incluído' : 'Removido'}
+                                    {isChecked ? t.analysis.willBeIncluded : t.analysis.removed}
                                   </span>
                                 )}
                                 {c && !isChecked && (
                                   <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-normal text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-                                    Pendente
+                                    {t.analysis.pending}
                                   </span>
                                 )}
                               </td>
@@ -2537,16 +2567,16 @@ export function App() {
                   </div>
 
                   <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-                    <h3 className="mb-3 text-sm font-semibold">Tabela ANOVA</h3>
+                    <h3 className="mb-3 text-sm font-semibold">{t.analysis.anovaTitle}</h3>
                     <table className="w-full text-left text-xs">
                       <thead>
                         <tr className="border-b border-slate-200 text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                          <th className="py-2 pr-3 whitespace-nowrap">Fonte</th>
-                          <th className="py-2 pr-3 whitespace-nowrap">SQ</th>
-                          <th className="py-2 pr-3 whitespace-nowrap">GL</th>
-                          <th className="py-2 pr-3 whitespace-nowrap">QM</th>
-                          <th className="py-2 pr-3 whitespace-nowrap">F</th>
-                          <th className="py-2 whitespace-nowrap">Valor-p</th>
+                          <th className="py-2 pr-3 whitespace-nowrap">{t.analysis.colSource}</th>
+                          <th className="py-2 pr-3 whitespace-nowrap">{t.analysis.colSs}</th>
+                          <th className="py-2 pr-3 whitespace-nowrap">{t.analysis.colDf}</th>
+                          <th className="py-2 pr-3 whitespace-nowrap">{t.analysis.colMs}</th>
+                          <th className="py-2 pr-3 whitespace-nowrap">{t.analysis.colF}</th>
+                          <th className="py-2 whitespace-nowrap">{t.analysis.colP}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -3163,23 +3193,21 @@ export function App() {
       {/* Rodapé discreto */}
       <footer className="no-print border-t border-slate-200 bg-white/60 py-4 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4">
-          <span>
-            PlanMat DoE &amp; RSM — Processamento estatístico 100% local via Pyodide (WebAssembly).
-          </span>
+          <span>{t.footer.tagline}</span>
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => setValidationModalOpen(true)}
               className="hover:text-blue-600 hover:underline dark:hover:text-blue-400"
             >
-              Validação &amp; Métodos
+              {t.footer.validationMethods}
             </button>
             <button
               type="button"
               onClick={() => setCiteModalOpen(true)}
               className="hover:text-blue-600 hover:underline dark:hover:text-blue-400"
             >
-              Como citar
+              {t.footer.cite}
             </button>
           </div>
         </div>

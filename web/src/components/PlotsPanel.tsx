@@ -7,6 +7,7 @@ import type {
   SurfaceGridResult,
 } from '../types/doe'
 import { doeClient } from '../worker/doeClient'
+import { useI18n } from '../i18n/I18nContext'
 import { formatPValue, formatPtBr } from '../utils/format'
 
 interface PlotsPanelProps {
@@ -378,6 +379,7 @@ export function PlotsPanel({
   darkMode,
   engineReady,
 }: PlotsPanelProps) {
+  const { t } = useI18n()
   const [xFactor, setXFactor] = useState<string>(factors[0]?.code || 'A')
   const [yFactor, setYFactor] = useState<string>(factors[1]?.code || 'B')
   const [fixedCoded, setFixedCoded] = useState<Record<string, number>>({})
@@ -534,8 +536,8 @@ export function PlotsPanel({
         title: {
           text:
             analysis.pareto.metric === 'lenth_ratio'
-              ? '|Efeito| / PSE (Lenth)'
-              : '|t| padronizado',
+              ? t.plots.paretoLenthAxis
+              : t.plots.paretoTAxis,
           standoff: 12,
           font: { size: axisTitleSize },
         },
@@ -547,7 +549,7 @@ export function PlotsPanel({
       },
       shapes,
     }
-  }, [themeLayout, analysis.pareto, palette.thresholdLine, isArticleFont, axisTitleSize])
+  }, [themeLayout, analysis.pareto, palette.thresholdLine, isArticleFont, axisTitleSize, t.plots.paretoLenthAxis, t.plots.paretoTAxis])
 
   // 2. Efeitos principais
   const mainEffectsData = useMemo<Plotly.Data[]>(() => {
@@ -718,28 +720,28 @@ export function PlotsPanel({
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-2.5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
         <div className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
           <SlidersHorizontal className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-          <span>Modo Periódico</span>
+          <span>{t.plots.journalMode}</span>
           <span className="hidden font-normal text-slate-500 sm:inline dark:text-slate-400">
-            (aplicado na visualização e exportação PNG/SVG)
+            {t.plots.journalModeHint}
           </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
-            <span>Paleta:</span>
+            <span>{t.plots.paletteLabel}</span>
             <select
               value={paletteId}
               onChange={(e) => setPaletteId(e.target.value as PlotPaletteId)}
               className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
             >
-              <option value="default">Padrão</option>
-              <option value="okabe-ito">Okabe-Ito (daltônicos)</option>
-              <option value="grayscale">Escala de cinza (P&amp;B)</option>
+              <option value="default">{t.plots.paletteDefault}</option>
+              <option value="okabe-ito">{t.plots.paletteOkabeIto}</option>
+              <option value="grayscale">{t.plots.paletteGrayscale}</option>
             </select>
           </label>
 
           <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
-            <span>Fonte:</span>
+            <span>{t.plots.fontLabel}</span>
             <div className="inline-flex rounded-md border border-slate-200 p-0.5 dark:border-slate-700">
               <button
                 type="button"
@@ -750,7 +752,7 @@ export function PlotsPanel({
                     : 'text-slate-600 dark:text-slate-300'
                 }`}
               >
-                Normal
+                {t.plots.fontNormal}
               </button>
               <button
                 type="button"
@@ -761,13 +763,13 @@ export function PlotsPanel({
                     : 'text-slate-600 dark:text-slate-300'
                 }`}
               >
-                Artigo (maior)
+                {t.plots.fontArticle}
               </button>
             </div>
           </div>
 
           <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
-            <span>Fundo:</span>
+            <span>{t.plots.bgLabel}</span>
             <div className="inline-flex rounded-md border border-slate-200 p-0.5 dark:border-slate-700">
               <button
                 type="button"
@@ -778,7 +780,7 @@ export function PlotsPanel({
                     : 'text-slate-600 dark:text-slate-300'
                 }`}
               >
-                Tema do app
+                {t.plots.bgTheme}
               </button>
               <button
                 type="button"
@@ -789,7 +791,7 @@ export function PlotsPanel({
                     : 'text-slate-600 dark:text-slate-300'
                 }`}
               >
-                Claro (publicação)
+                {t.plots.bgPublication}
               </button>
             </div>
           </div>
@@ -798,11 +800,11 @@ export function PlotsPanel({
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <ChartCard
-          title="Gráfico de Pareto dos Efeitos"
+          title={t.plots.paretoTitle}
           subtitle={
             analysis.pareto.threshold !== null
-              ? `Limiar = ${formatPtBr(analysis.pareto.threshold, 3)}`
-              : 'Sem limiar definido (modelo saturado sem PSE)'
+              ? `${t.plots.paretoThresholdPrefix} ${formatPtBr(analysis.pareto.threshold, 3)}`
+              : t.plots.paretoNoThreshold
           }
           filename={`pareto-${analysis.response_name}`}
           height={chartHeight2d}
@@ -812,8 +814,8 @@ export function PlotsPanel({
         />
 
         <ChartCard
-          title="Efeitos Principais"
-          subtitle="Média da resposta nos níveis baixo (-1) e alto (+1)"
+          title={t.plots.mainEffectsTitle}
+          subtitle={t.plots.mainEffectsSubtitle}
           filename={`efeitos-principais-${analysis.response_name}`}
           height={chartHeight2d}
           publicationBg={publicationBg}
@@ -845,15 +847,15 @@ export function PlotsPanel({
 
         {interactionPairs.length > 0 && (
           <ChartCard
-            title="Interações 2 a 2"
-            subtitle="Perfis de interação entre pares de fatores"
+            title={t.plots.interactionsTitle}
+            subtitle={t.plots.interactionsSubtitle}
             filename={`interacao-${selectedPair}-${analysis.response_name}`}
             height={chartHeight2d}
             publicationBg={publicationBg}
             controls={
               <div className="flex items-center gap-2">
                 <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                  Par de fatores:
+                  {t.plots.factorPairLabel}
                 </label>
                 <select
                   value={selectedPair}
@@ -896,8 +898,8 @@ export function PlotsPanel({
         )}
 
         <ChartCard
-          title="Resíduos vs. Valores Ajustados"
-          subtitle="Verificação de homocedasticidade e aleatoriedade"
+          title={t.plots.residVsFittedTitle}
+          subtitle={t.plots.residVsFittedSubtitle}
           filename={`residuos-ajustados-${analysis.response_name}`}
           height={chartHeight2d}
           publicationBg={publicationBg}
@@ -909,7 +911,7 @@ export function PlotsPanel({
               ...themeLayout.xaxis,
               type: 'linear',
               title: {
-                text: 'Valor ajustado',
+                text: t.plots.fittedAxis,
                 standoff: 12,
                 font: { size: axisTitleSize },
               },
@@ -922,7 +924,7 @@ export function PlotsPanel({
               ...themeLayout.yaxis,
               type: 'linear',
               title: {
-                text: 'Resíduo',
+                text: t.plots.residualAxis,
                 standoff: 12,
                 font: { size: axisTitleSize },
               },
@@ -946,11 +948,11 @@ export function PlotsPanel({
         />
 
         <ChartCard
-          title="Distribuição dos Resíduos"
+          title={t.plots.residDistTitle}
           subtitle={
             residualDistMode === 'qq'
-              ? 'Gráfico de probabilidade normal (QQ-Plot)'
-              : 'Histograma de frequência dos resíduos'
+              ? t.plots.residDistSubtitleQq
+              : t.plots.residDistSubtitleHist
           }
           filename={`normalidade-residuos-${analysis.response_name}`}
           height={chartHeight2d}
@@ -966,7 +968,7 @@ export function PlotsPanel({
                 }`}
               >
                 {normality.test}: p = {formatPValue(normality.p_value)} (
-                {normality.normal ? 'Normal' : 'Não normal'})
+                {normality.normal ? t.plots.normalBadge : t.plots.nonNormalBadge})
               </span>
             ) : null
           }
@@ -981,7 +983,7 @@ export function PlotsPanel({
                     : 'text-slate-600 dark:text-slate-300'
                 }`}
               >
-                QQ-Plot
+                {t.plots.qqMode}
               </button>
               <button
                 type="button"
@@ -992,7 +994,7 @@ export function PlotsPanel({
                     : 'text-slate-600 dark:text-slate-300'
                 }`}
               >
-                Histograma
+                {t.plots.histMode}
               </button>
             </div>
           }
@@ -1009,7 +1011,9 @@ export function PlotsPanel({
               automargin: true,
               title: {
                 text:
-                  residualDistMode === 'qq' ? 'Quantis teóricos normais' : 'Resíduo',
+                  residualDistMode === 'qq'
+                    ? t.plots.qqQuantilesAxis
+                    : t.plots.residualAxis,
                 standoff: 14,
                 font: { size: axisTitleSize },
               },
@@ -1022,7 +1026,10 @@ export function PlotsPanel({
               tickangle: 0,
               automargin: true,
               title: {
-                text: residualDistMode === 'qq' ? 'Resíduos ordenados' : 'Frequência',
+                text:
+                  residualDistMode === 'qq'
+                    ? t.plots.qqResidualsAxis
+                    : t.plots.histFreqAxis,
                 standoff: 12,
                 font: { size: axisTitleSize },
               },
@@ -1050,7 +1057,7 @@ export function PlotsPanel({
                 <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
               )}
               <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                Diagnóstico Inteligente dos Resíduos
+                {t.plots.diagTitle}
               </h4>
             </div>
             <span
@@ -1063,27 +1070,27 @@ export function PlotsPanel({
               }`}
             >
               {analysis.saturated
-                ? 'Modelo saturado'
+                ? t.plots.diagBadgeSaturated
                 : shapiroFailed || lofFailed
-                  ? 'Atenção aos pressupostos'
-                  : 'Pressupostos dos resíduos adequados'}
+                  ? t.plots.diagBadgeAttention
+                  : t.plots.diagBadgeAdequate}
             </span>
           </div>
 
           {analysis.saturated ? (
             <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">
-              Não é possível avaliar normalidade ou falta de ajuste com 0 graus de liberdade residuais. Desmarque termos não significativos na tabela de Coeficientes para liberar o diagnóstico completo.
+              {t.plots.diagSaturatedBody}
             </p>
           ) : shapiroFailed || lofFailed ? (
             <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-amber-900 dark:text-amber-200">
               {shapiroFailed && normality && (
                 <li>
-                  <strong>Normalidade (Shapiro-Wilk p = {formatPValue(normality.p_value)} &lt; 0,05):</strong>{' '}
-                  os resíduos fogem da distribuição normal. Verifique se há ensaios atípicos (outliers) nos gráficos acima ou teste transformações na resposta (ex.:{' '}
+                  <strong>{t.plots.diagShapiroLabel} {formatPValue(normality.p_value)} &lt; 0,05):</strong>{' '}
+                  {t.plots.diagShapiroBody1}{' '}
                   <code className="rounded bg-amber-100/80 px-1 py-0.5 font-mono text-[11px] dark:bg-amber-900/50">
                     ln(y)
                   </code>{' '}
-                  ou{' '}
+                  {t.plots.diagShapiroOr}{' '}
                   <code className="rounded bg-amber-100/80 px-1 py-0.5 font-mono text-[11px] dark:bg-amber-900/50">
                     sqrt(y)
                   </code>
@@ -1092,19 +1099,19 @@ export function PlotsPanel({
               )}
               {lofFailed && lof && (
                 <li>
-                  <strong>Falta de Ajuste significativa (p = {formatPValue(lof.p_value)} &lt; 0,05):</strong>{' '}
-                  o modelo atual não captura toda a curvatura ou variação sistemática dos dados. Considere adicionar termos quadráticos (CCD ou Box-Behnken) ou revisar a faixa experimental.
+                  <strong>{t.plots.diagLofLabel} {formatPValue(lof.p_value)} &lt; 0,05):</strong>{' '}
+                  {t.plots.diagLofBody}
                 </li>
               )}
             </ul>
           ) : (
             <p className="mt-2 text-xs text-emerald-900 dark:text-emerald-200">
               {normality
-                ? `Shapiro-Wilk p = ${formatPValue(normality.p_value)} (normalidade atendida)`
-                : 'Resíduos dentro dos critérios esperados'}
+                ? `${t.plots.diagAdequateShapiroPrefix} ${formatPValue(normality.p_value)} ${t.plots.diagAdequateShapiroOk}`
+                : t.plots.diagAdequateFallback}
               {lof && lof.p_value !== null
-                ? ` • Falta de Ajuste p = ${formatPValue(lof.p_value)} (não significativa).`
-                : ' • Sem réplicas suficientes para teste de Falta de Ajuste.'}
+                ? ` • ${t.plots.diagAdequateLofPrefix} ${formatPValue(lof.p_value)} ${t.plots.diagAdequateLofOk}`
+                : ` • ${t.plots.diagAdequateNoReps}`}
             </p>
           )}
         </div>
@@ -1116,15 +1123,15 @@ export function PlotsPanel({
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                Curvas de Nível 2D e Superfície 3D
+                {t.plots.surfaceSectionTitle}
               </h4>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Selecione os eixos X e Y e ajuste os demais fatores (quando k &gt; 2)
+                {t.plots.surfaceSectionSubtitle}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-3">
               <label className="flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300">
-                Eixo X:
+                {t.plots.axisXLabel}
                 <select
                   value={xFactor}
                   onChange={(e) => {
@@ -1146,7 +1153,7 @@ export function PlotsPanel({
               </label>
 
               <label className="flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300">
-                Eixo Y:
+                {t.plots.axisYLabel}
                 <select
                   value={yFactor}
                   onChange={(e) => {
@@ -1213,7 +1220,7 @@ export function PlotsPanel({
           {surfaceGrid && validSurface && (
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               <ChartCard
-                title="Curvas de Nível (2D)"
+                title={t.plots.contour2dTitle}
                 filename={`contorno-${xFactor}-${yFactor}-${analysis.response_name}`}
                 height={chartHeight3d}
                 publicationBg={publicationBg}
@@ -1249,7 +1256,7 @@ export function PlotsPanel({
               />
 
               <ChartCard
-                title="Superfície de Resposta (3D)"
+                title={t.plots.surface3dTitle}
                 filename={`superficie-3d-${xFactor}-${yFactor}-${analysis.response_name}`}
                 height={chartHeight3d}
                 publicationBg={publicationBg}

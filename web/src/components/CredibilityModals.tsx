@@ -14,6 +14,7 @@ import {
   MONTGOMERY_CCD_BENCHMARK,
   type DoePreset,
 } from '../data/presets'
+import { useI18n } from '../i18n/I18nContext'
 
 interface ValidationMethodsModalProps {
   open: boolean
@@ -55,15 +56,16 @@ const BENCHMARK_2_ROWS: BenchmarkRow[] = [
 ]
 
 function BenchmarkTable({ rows }: { rows: BenchmarkRow[] }) {
+  const { t } = useI18n()
   return (
     <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
       <table className="w-full text-left text-xs">
         <thead>
           <tr className="border-b border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-800/70 dark:text-slate-300">
-            <th className="px-3 py-2 font-semibold">Métrica</th>
-            <th className="px-3 py-2 font-semibold">Referência (Literatura)</th>
-            <th className="px-3 py-2 font-semibold">PlanMat (Motor Python)</th>
-            <th className="px-3 py-2 font-semibold">|Δ|</th>
+            <th className="px-3 py-2 font-semibold">{t.credibility.colMetric}</th>
+            <th className="px-3 py-2 font-semibold">{t.credibility.colRef}</th>
+            <th className="px-3 py-2 font-semibold">{t.credibility.colPlanmat}</th>
+            <th className="px-3 py-2 font-semibold">{t.credibility.colDiff}</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -96,6 +98,7 @@ export function ValidationMethodsModal({
   onLoadBenchmark,
   engineReady,
 }: ValidationMethodsModalProps) {
+  const { t } = useI18n()
   const [activeTab, setActiveTab] = useState<'benchmarks' | 'methods'>(initialTab)
 
   useEffect(() => {
@@ -134,10 +137,10 @@ export function ValidationMethodsModal({
                 id="validation-modal-title"
                 className="text-base font-bold text-slate-900 dark:text-white"
               >
-                Validação &amp; Métodos Estatísticos
+                {t.credibility.modalTitle}
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Auditoria numérica contra a literatura clássica e transparência algorítmica
+                {t.credibility.modalSubtitle}
               </p>
             </div>
           </div>
@@ -163,7 +166,7 @@ export function ValidationMethodsModal({
                 : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
             }`}
           >
-            Validação &amp; Benchmarks
+            {t.credibility.tabBenchmarks}
           </button>
           <button
             type="button"
@@ -174,7 +177,7 @@ export function ValidationMethodsModal({
                 : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
             }`}
           >
-            Métodos Estatísticos
+            {t.credibility.tabMethods}
           </button>
         </div>
 
@@ -183,7 +186,7 @@ export function ValidationMethodsModal({
           {activeTab === 'benchmarks' ? (
             <div className="space-y-6">
               <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-                O motor estatístico <code className="rounded bg-slate-100 px-1 py-0.5 font-mono dark:bg-slate-800">planmat_engine</code> é verificado continuamente por suíte automatizada (<code className="rounded bg-slate-100 px-1 py-0.5 font-mono dark:bg-slate-800">pytest</code>) contra casos de referência analítica de <em>Design and Analysis of Experiments</em> (Douglas C. Montgomery). Clique em qualquer botão abaixo para reproduzir os cálculos ao vivo no navegador.
+                {t.credibility.benchmarksIntro}
               </p>
 
               {/* Benchmark 1 */}
@@ -191,10 +194,10 @@ export function ValidationMethodsModal({
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-                      Benchmark 1 — Fatorial 2² com Réplicas (Montgomery, Exemplo 6.1)
+                      {t.credibility.bench1Title}
                     </h3>
                     <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                      Concentração (15–25%) e Catalisador (1–2 lb), r = 3 réplicas (12 ensaios), resposta: Rendimento (%).
+                      {t.credibility.bench1Subtitle}
                     </p>
                   </div>
                   {benchmark1Preset && (
@@ -205,7 +208,7 @@ export function ValidationMethodsModal({
                       className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-blue-700 disabled:opacity-50"
                     >
                       <Play className="h-3.5 w-3.5" />
-                      Carregar exemplo de benchmark
+                      {t.credibility.loadBenchmarkBtn}
                     </button>
                   )}
                 </div>
@@ -217,10 +220,10 @@ export function ValidationMethodsModal({
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-                      Benchmark 2 — Superfície de Resposta CCD Rotacionável (Montgomery, Tabela 11.6)
+                      {t.credibility.bench2Title}
                     </h3>
                     <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                      Tempo de reação (80–90 min) e Temperatura (170–180 °C), α = √2, 5 pontos centrais (13 ensaios), resposta: Rendimento (%).
+                      {t.credibility.bench2Subtitle}
                     </p>
                   </div>
                   <button
@@ -230,7 +233,7 @@ export function ValidationMethodsModal({
                     className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-blue-700 disabled:opacity-50"
                   >
                     <Play className="h-3.5 w-3.5" />
-                    Carregar exemplo de benchmark
+                    {t.credibility.loadBenchmarkBtn}
                   </button>
                 </div>
                 <BenchmarkTable rows={BENCHMARK_2_ROWS} />
@@ -240,37 +243,37 @@ export function ValidationMethodsModal({
             <div className="space-y-4">
               <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
                 <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-                  1. Regressão, ANOVA e Falta de Ajuste
+                  {t.credibility.method1Title}
                 </h3>
                 <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-                  O ajuste do modelo é realizado por <strong>Mínimos Quadrados Ordinários (OLS)</strong> via decomposição numérica (<code className="rounded bg-slate-100 px-1 py-0.5 font-mono dark:bg-slate-800">numpy.linalg.lstsq</code> e pseudoinversa de Moore-Penrose) sobre variáveis codificadas no intervalo [-1, +1] (ou [-α, +α] no CCD rotacionável). A tabela ANOVA utiliza Somas de Quadrados Tipo III; quando há réplicas exatas ou pontos centrais repetidos, o Erro Residual é particionado em <strong>Erro Puro</strong> e <strong>Falta de Ajuste (Lack of Fit)</strong>. Em fatoriais saturados (GL residual = 0), aplica-se o <strong>método de Lenth</strong> (PSE, ME e SME).
+                  {t.credibility.method1Body}
                 </p>
               </div>
 
               <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
                 <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-                  2. Qualidade de Ajuste e Capacidade Preditiva (PRESS e R² pred)
+                  {t.credibility.method2Title}
                 </h3>
                 <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-                  Além de <strong>R²</strong>, <strong>R² ajustado</strong> e do desvio padrão residual (<strong>s</strong>), o PlanMat calcula a estatística <strong>PRESS</strong> (<em>Prediction Error Sum of Squares</em>) de validação cruzada <em>Leave-One-Out</em> pela diagonal da matriz chapéu H = X(X&apos;X)⁻¹X&apos;: e<sub>i,pred</sub> = e<sub>i</sub> / (1 - h<sub>ii</sub>) e PRESS = ∑ e<sub>i,pred</sub>², obtendo <strong>R²<sub>pred</sub> = 1 - PRESS / SQ<sub>total</sub></strong>. Em modelos saturados ou com alavancagem unitária (1 - h<sub>ii</sub> ≤ 10⁻¹²), retorna-se N/A com segurança.
+                  {t.credibility.method2Body}
                 </p>
               </div>
 
               <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
                 <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-                  3. Diagnóstico de Resíduos
+                  {t.credibility.method3Title}
                 </h3>
                 <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-                  A normalidade dos resíduos é verificada pelo teste de <strong>Shapiro-Wilk</strong> (<code className="rounded bg-slate-100 px-1 py-0.5 font-mono dark:bg-slate-800">scipy.stats.shapiro</code>), acompanhado dos gráficos diagnósticos de <strong>Resíduos vs. Valores Ajustados</strong> (homocedasticidade) e <strong>QQ-Plot / Histograma</strong>, além de alertas automáticos quando p &lt; 0,05 na normalidade ou na Falta de Ajuste.
+                  {t.credibility.method3Body}
                 </p>
               </div>
 
               <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
                 <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-                  4. Otimização e Validação na Bancada
+                  {t.credibility.method4Title}
                 </h3>
                 <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-                  A busca do ponto ótimo ocorre estritamente dentro da região experimental [-1, +1]ᵏ usando <strong>L-BFGS-B com multi-start</strong> (centro + vértices do fatorial). Para múltiplas respostas simultâneas, emprega-se a <strong>função de Desejabilidade Composta de Derringer &amp; Suich (1980)</strong>. Na validação experimental, o Intervalo de Predição (1 - α) considera a variância do modelo ajustado e o tamanho da amostra de bancada (m).
+                  {t.credibility.method4Body}
                 </p>
               </div>
 
@@ -278,10 +281,10 @@ export function ValidationMethodsModal({
                 <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
                 <div>
                   <h3 className="text-sm font-semibold text-emerald-950 dark:text-emerald-200">
-                    Execução 100% Local e Privacidade de Dados
+                    {t.credibility.privacyTitle}
                   </h3>
                   <p className="mt-0.5 text-xs leading-relaxed text-emerald-900 dark:text-emerald-300">
-                    Todo o cálculo numérico (NumPy e SciPy) executa localmente no seu navegador via <strong>Pyodide (WebAssembly)</strong>. Seus dados experimentais, formulações e resultados nunca são enviados a servidores externos.
+                    {t.credibility.privacyBody}
                   </p>
                 </div>
               </div>
@@ -293,14 +296,14 @@ export function ValidationMethodsModal({
         <div className="flex items-center justify-between border-t border-slate-200 px-6 py-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
           <span className="inline-flex items-center gap-1.5">
             <FlaskConical className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-            PlanMat DoE &amp; RSM — Motor Python v0.1
+            {t.credibility.footerVersion}
           </span>
           <button
             type="button"
             onClick={onClose}
             className="rounded-lg border border-slate-300 px-3 py-1.5 font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
           >
-            Fechar
+            {t.credibility.closeBtn}
           </button>
         </div>
       </div>
@@ -332,6 +335,7 @@ interface CiteModalProps {
 }
 
 export function CiteModal({ open, onClose }: CiteModalProps) {
+  const { t } = useI18n()
   const [copiedKey, setCopiedKey] = useState<'abnt' | 'apa' | 'bibtex' | null>(null)
 
   useEffect(() => {
@@ -403,10 +407,10 @@ export function CiteModal({ open, onClose }: CiteModalProps) {
                 id="cite-modal-title"
                 className="text-base font-bold text-slate-900 dark:text-white"
               >
-                Como citar o PlanMat
+                {t.credibility.citeTitle}
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Referências formatadas para artigos, dissertações e relatórios técnicos
+                {t.credibility.citeSubtitle}
               </p>
             </div>
           </div>
@@ -444,12 +448,12 @@ export function CiteModal({ open, onClose }: CiteModalProps) {
                     {isCopied ? (
                       <>
                         <Check className="h-3.5 w-3.5" />
-                        Copiado!
+                        {t.credibility.copiedBtn}
                       </>
                     ) : (
                       <>
                         <Copy className="h-3.5 w-3.5" />
-                        Copiar
+                        {t.credibility.copyBtn}
                       </>
                     )}
                   </button>
