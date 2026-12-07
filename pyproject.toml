@@ -1,0 +1,9 @@
+[project]
+name = "planmat-engine"
+version = "0.1.0"
+description = "Motor estatístico de Planejamento de Experimentos (DoE) do PlanMat"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

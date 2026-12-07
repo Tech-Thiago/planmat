@@ -1,0 +1,16 @@
+﻿# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Node / Vite
+web/node_modules/
+web/dist/
+web/public/planmat_engine/
+
+# Firebase / SO
+.firebase/
+firebase-debug.log
+.DS_Store
+Thumbs.db
