@@ -7,6 +7,8 @@
 [![Plataforma](docs/badges/badge-plataforma.svg)](https://planmat-lab.web.app/)
 [![Licença](docs/badges/badge-licenca.svg)](#-licença)
 
+</div>
+
 ---
 
 ## 📖 O que é
@@ -18,9 +20,13 @@ O **PlanMat** é uma plataforma web gratuita para **Planejamento de Experimentos
 
 🔗 **Acesse em [planmat-lab.web.app](https://planmat-lab.web.app/)**
 
+<div align="center">
+
 <br>
 
 <img src="docs/screenshot.png" alt="Tela de cadastro de projeto no PlanMat, com delineamento fatorial completo" width="100%">
+
+</div>
 
 ---
 
