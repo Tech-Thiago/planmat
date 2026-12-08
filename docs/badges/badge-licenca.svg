@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="230" height="32" viewBox="0 0 230 32">
+  <defs>
+    <clipPath id="clip">
+      <rect width="230" height="32" rx="8" ry="8"/>
+    </clipPath>
+  </defs>
+  <style>
+    .lbl {
+      font-family: 'Poppins', 'Inter', -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      font-weight: 700;
+      font-size: 13px;
+      letter-spacing: 0.6px;
+    }
+  </style>
+  <g clip-path="url(#clip)">
+    <rect width="90" height="32" fill="#0a0f1e"/>
+    <rect x="90" width="140" height="32" fill="#1e293b"/>
+  </g>
+  <rect x="0.75" y="0.75" width="229" height="30.5" rx="8" ry="8" fill="none" stroke="#2a2f45" stroke-width="1"/>
+  <text class="lbl" x="45" y="20.5" fill="#cbd5e1" text-anchor="middle">LICENÇA</text>
+  <text class="lbl" x="160" y="20.5" fill="#ffffff" text-anchor="middle">USO PESSOAL</text>
+</svg>
