@@ -89,10 +89,10 @@ npm run build
 ## 📚 Como citar
 
 **ABNT:**
-> SOUZA, Thiago Silva de. **PlanMat: Plataforma Web para Planejamento de Experimentos (DoE) e Otimização Estatística**. Versão 1.0. Aparecida de Goiânia: Universidade Federal de Goiás (UFG), 2026. Disponível em: https://planmat-lab.web.app.
+> SOUZA, Thiago Silva de. **PlanMat: Plataforma Web para Planejamento de Experimentos (DoE) e Otimização Estatística**. Versão 1.0. 2026. Disponível em: https://planmat-lab.web.app.
 
 **APA (7ª ed.):**
-> Souza, T. S. de. (2026). *PlanMat: Plataforma Web para Planejamento de Experimentos (DoE) e Otimização Estatística* (Versão 1.0) [Software]. Universidade Federal de Goiás (UFG). https://planmat-lab.web.app
+> Souza, T. S. de. (2026). *PlanMat: Plataforma Web para Planejamento de Experimentos (DoE) e Otimização Estatística* (Versão 1.0) [Software]. https://planmat-lab.web.app
 
 **BibTeX:**
 ```bibtex
@@ -101,7 +101,6 @@ npm run build
   title        = {PlanMat: Plataforma Web para Planejamento de Experimentos (DoE) e Otimização Estatística},
   year         = {2026},
   version      = {1.0},
-  institution  = {Universidade Federal de Goiás (UFG)},
   url          = {https://planmat-lab.web.app}
 }
 ```
